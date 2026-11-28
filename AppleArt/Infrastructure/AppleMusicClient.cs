@@ -184,6 +184,9 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
     // Found carries the parsed body; a 404 is a confirmed NoMatch. An expired token is refreshed once.
     private async Task<(StaticArtworkLookupStatus Status, JsonNode? Json)> GetCatalogJsonAsync(string apiUrl, CancellationToken ct)
     {
+        // Without an explicit l= the catalog answers in the storefront's default language (Japanese for /jp/, etc.).
+        apiUrl += "&l=en-US";
+
         if (statusService.IsInBackoff())
         {
             Log.Warning("Global rate-limit backoff active. Skipping catalog request for {Url}", apiUrl);
