@@ -77,6 +77,7 @@ try
     builder.Services.AddScoped<StaticArtworkService>();
     builder.Services.AddMemoryCache(options => options.SizeLimit = 50_000);
     builder.Services.AddSingleton<AlbumDetailsService>();
+    builder.Services.AddSingleton<SongCreditsService>();
 
     builder.Services.AddCors(options =>
     {
@@ -456,6 +457,56 @@ try
                         }),
                     notFound = albums.Where(pair => pair.Value.Status == StaticArtworkLookupStatus.NoMatch).Select(pair => pair.Key)
                 });
+            case StaticArtworkLookupStatus.RateLimited:
+                return Throttled(response);
+            default:
+                response.Headers.CacheControl = "no-store";
+                return Results.Problem("Apple lookup failed.", statusCode: StatusCodes.Status502BadGateway);
+        }
+    }).RequireRateLimiting("ApiRateLimit");
+
+    app.MapGet("/api/v1/song/credits", async (
+        [FromQuery] string? artist,
+        [FromQuery] string? title,
+        [FromQuery] string? album,
+        [FromQuery] int? durationMs,
+        [FromServices] SongCreditsService service,
+        [FromServices] ILogger<Program> logger,
+        HttpResponse response,
+        CancellationToken ct) =>
+    {
+        logger.LogDebug("Incoming Request: Song Credits -> Artist: {Artist}, Title: {Title}, Album: {Album}", artist, title, album);
+
+        if (string.IsNullOrWhiteSpace(artist) || string.IsNullOrWhiteSpace(title))
+            return Results.BadRequest("Artist and Title must be provided.");
+        if (artist.Length > MaxQueryLength || title.Length > MaxQueryLength || album?.Length > MaxQueryLength)
+            return Results.BadRequest("Artist, Title and Album must be 200 characters or fewer.");
+        if (durationMs is < 0 or > 86_400_000)
+            return Results.BadRequest("Duration must be between 0 and 86400000 milliseconds.");
+
+        var (result, isCached) = await service.LookupAsync(artist, title, string.IsNullOrWhiteSpace(album) ? null : album, durationMs, ct);
+        switch (result.Status)
+        {
+            case StaticArtworkLookupStatus.Found:
+                AppleSongCredits credits = result.Credits!;
+                response.Headers.CacheControl = "public, max-age=86400";
+                return Results.Ok(new
+                {
+                    songId = credits.SongId,
+                    title = credits.Title,
+                    artist = credits.Artist,
+                    album = credits.Album,
+                    composer = credits.Composer,
+                    sections = credits.Sections.Select(section => new
+                    {
+                        title = section.Title,
+                        credits = section.Credits.Select(credit => new { name = credit.Name, roles = credit.Roles })
+                    }),
+                    isCached
+                });
+            case StaticArtworkLookupStatus.NoMatch:
+                response.Headers.CacheControl = "public, max-age=3600";
+                return Results.NotFound(new { message = "No credits found." });
             case StaticArtworkLookupStatus.RateLimited:
                 return Throttled(response);
             default:

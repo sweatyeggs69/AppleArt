@@ -401,6 +401,146 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
         return (StaticArtworkLookupStatus.Found, albums);
     }
 
+    public async Task<AppleSongMatchResult> SearchSongAsync(string artist, string title, string? album, int? durationMs, CancellationToken ct)
+    {
+        string query = Uri.EscapeDataString($"{artist} {AlbumEdition.Strip(title)}");
+        string catalogUrl = $"https://amp-api.music.apple.com/v1/catalog/us/search?term={query}&types=songs&limit=25&platform=web";
+        var (status, json) = await GetCatalogJsonAsync(catalogUrl, ct);
+        if (status != StaticArtworkLookupStatus.Found)
+        {
+            return new(status);
+        }
+
+        AppleSongMatch? best = null;
+        (int Rank, int DurationGap) bestScore = (int.MaxValue, int.MaxValue);
+        foreach (JsonNode? item in json?["results"]?["songs"]?["data"]?.AsArray() ?? [])
+        {
+            JsonNode? attrs = item?["attributes"];
+            string? id = item?["id"]?.ToString();
+            string? name = attrs?["name"]?.ToString();
+            string? artistName = attrs?["artistName"]?.ToString();
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name) || !CacheKeyNormalizer.ArtistsMatch(artist, artistName))
+            {
+                continue;
+            }
+
+            int titleRank = RankSongMatch(name, title);
+            if (titleRank < 0)
+            {
+                continue;
+            }
+
+            string? albumName = attrs?["albumName"]?.ToString();
+            int albumRank = string.IsNullOrWhiteSpace(album) || albumName == null ? 0 : RankAlbumMatch(albumName, album);
+            int rank = titleRank * 10 + (albumRank < 0 ? 50 : albumRank);
+            int? foundDuration = (int?)attrs?["durationInMillis"];
+            int durationGap = durationMs is { } wanted && foundDuration is { } found ? Math.Abs(wanted - found) : 0;
+            if ((rank, durationGap).CompareTo(bestScore) < 0)
+            {
+                bestScore = (rank, durationGap);
+                best = new AppleSongMatch(id, name, artistName!, albumName, attrs?["composerName"]?.ToString());
+            }
+        }
+
+        return best != null ? new(StaticArtworkLookupStatus.Found, best) : new(StaticArtworkLookupStatus.NoMatch);
+    }
+
+    // Plex's "Song (2011 Remaster)" or "Song (feat. Guest)" still finds Apple's "Song", ranked behind exact titles.
+    private static int RankSongMatch(string foundTitle, string requestedTitle)
+    {
+        string found = NormalizeForComparison(StripFeaturing(foundTitle));
+        string requested = NormalizeForComparison(StripFeaturing(requestedTitle));
+        if (found.Length == 0 || requested.Length == 0)
+        {
+            return -1;
+        }
+
+        if (found == requested)
+        {
+            return 0;
+        }
+
+        string foundBase = NormalizeForComparison(AlbumEdition.Strip(StripFeaturing(foundTitle)));
+        string requestedBase = NormalizeForComparison(AlbumEdition.Strip(StripFeaturing(requestedTitle)));
+        return foundBase == requestedBase ? 1 : -1;
+    }
+
+    private static string StripFeaturing(string title) =>
+        Regex.Replace(title, @"\s*[\(\[]\s*(feat\.?|ft\.|featuring|with)\s[^\)\]]*[\)\]]", "", RegexOptions.IgnoreCase).Trim();
+
+    // Not part of Apple's documented API: the same credits the Apple Music web player shows. A 404 means the song has none.
+    public async Task<(StaticArtworkLookupStatus Status, IReadOnlyList<AppleCreditSection> Sections)> LookupSongCreditsAsync(string songId, CancellationToken ct)
+    {
+        string catalogUrl = $"https://amp-api.music.apple.com/v1/catalog/us/songs/{Uri.EscapeDataString(songId)}/credits?platform=web";
+        var (status, json) = await GetCatalogJsonAsync(catalogUrl, ct);
+        if (status != StaticArtworkLookupStatus.Found)
+        {
+            return (status, []);
+        }
+
+        List<AppleCreditSection> sections = ParseCreditSections(json?["data"]);
+        if (sections.Count == 0)
+        {
+            string raw = json?.ToJsonString() ?? "";
+            Log.Warning("Credits for song {SongId} had no readable sections: {Json}", songId, raw.Length > 2000 ? raw[..2000] : raw);
+            return (StaticArtworkLookupStatus.NoMatch, []);
+        }
+
+        return (StaticArtworkLookupStatus.Found, sections);
+    }
+
+    private static List<AppleCreditSection> ParseCreditSections(JsonNode? data)
+    {
+        List<AppleCreditSection> sections = [];
+        foreach (JsonNode? category in data as JsonArray ?? [])
+        {
+            JsonNode? attrs = category?["attributes"];
+            string? title = attrs?["title"]?.ToString() ?? attrs?["name"]?.ToString() ?? attrs?["kind"]?.ToString();
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                continue;
+            }
+
+            List<AppleCredit> credits = [];
+            foreach (var (_, relationship) in category?["relationships"] as JsonObject ?? new JsonObject())
+            {
+                foreach (JsonNode? person in relationship?["data"] as JsonArray ?? [])
+                {
+                    JsonNode? personAttrs = person?["attributes"];
+                    string? name = personAttrs?["name"]?.ToString();
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        continue;
+                    }
+
+                    List<string> roles = (personAttrs?["roleNames"] as JsonArray ?? [])
+                        .Select(role => role?.ToString())
+                        .Where(role => !string.IsNullOrWhiteSpace(role))
+                        .Select(role => role!)
+                        .Distinct()
+                        .ToList();
+                    credits.Add(new AppleCredit(name.Trim(), roles));
+                }
+            }
+
+            if (credits.Count > 0)
+            {
+                sections.Add(new AppleCreditSection(SectionTitle(title), credits));
+            }
+        }
+
+        return sections;
+    }
+
+    // The web player's headings arrive upper-cased ("PRODUCTION & ENGINEERING"); show them like Apple's apps do.
+    private static string SectionTitle(string title)
+    {
+        string trimmed = title.Trim();
+        return trimmed.Any(char.IsLower)
+            ? trimmed
+            : System.Globalization.CultureInfo.GetCultureInfo("en-US").TextInfo.ToTitleCase(trimmed.ToLowerInvariant());
+    }
+
     private static AppleAlbumDetailsResult ParseCatalogAlbumDetails(JsonNode? album)
     {
         JsonNode? attrs = album?["attributes"];

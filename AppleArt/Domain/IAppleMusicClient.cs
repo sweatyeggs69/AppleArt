@@ -20,4 +20,8 @@ public interface IAppleMusicClient
 
     Task<(StaticArtworkLookupStatus Status, IReadOnlyDictionary<string, AppleAlbumDetailsResult> Albums)> LookupAlbumDetailsBatchAsync(
         IReadOnlyList<string> ids, string storefront, CancellationToken ct);
+
+    Task<AppleSongMatchResult> SearchSongAsync(string artist, string title, string? album, int? durationMs, CancellationToken ct);
+
+    Task<(StaticArtworkLookupStatus Status, IReadOnlyList<AppleCreditSection> Sections)> LookupSongCreditsAsync(string songId, CancellationToken ct);
 }
