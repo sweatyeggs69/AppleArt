@@ -685,6 +685,77 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             : new(StaticArtworkLookupStatus.NoMatch);
     }
 
+    public async Task<AppleArtistDetailsResult> LookupArtistDetailsAsync(string artist, CancellationToken ct)
+    {
+        string searchUrl = $"https://amp-api.music.apple.com/v1/catalog/us/search?term={Uri.EscapeDataString(artist)}&types=artists&limit=25&platform=web";
+        var (searchStatus, searchJson) = await GetCatalogJsonAsync(searchUrl, ct);
+        if (searchStatus != StaticArtworkLookupStatus.Found)
+        {
+            return new(searchStatus);
+        }
+
+        string? firstMatch = null;
+        string? exactMatch = null;
+        foreach (JsonNode? item in searchJson?["results"]?["artists"]?["data"]?.AsArray() ?? [])
+        {
+            string? name = item?["attributes"]?["name"]?.ToString();
+            string? id = item?["id"]?.ToString();
+            if (string.IsNullOrEmpty(id) || !id.All(char.IsAsciiDigit) || !CacheKeyNormalizer.ArtistsMatch(artist, name))
+            {
+                continue;
+            }
+
+            firstMatch ??= id;
+            if (CacheKeyNormalizer.Normalize(name) == CacheKeyNormalizer.Normalize(artist))
+            {
+                exactMatch = id;
+                break;
+            }
+        }
+
+        string? artistId = exactMatch ?? firstMatch;
+        if (artistId == null)
+        {
+            return new(StaticArtworkLookupStatus.NoMatch);
+        }
+
+        string apiUrl = $"https://amp-api.music.apple.com/v1/catalog/us/artists/{artistId}?views=top-songs,similar-artists&platform=web";
+        var (status, json) = await GetCatalogJsonAsync(apiUrl, ct);
+        if (status != StaticArtworkLookupStatus.Found)
+        {
+            return new(status);
+        }
+
+        JsonNode? data = json?["data"]?[0];
+        string? artistName = data?["attributes"]?["name"]?.ToString();
+        if (string.IsNullOrWhiteSpace(artistName))
+        {
+            return new(StaticArtworkLookupStatus.NoMatch);
+        }
+
+        List<AppleTopSong> topSongs = [];
+        foreach (JsonNode? song in data?["views"]?["top-songs"]?["data"]?.AsArray() ?? [])
+        {
+            string? title = song?["attributes"]?["name"]?.ToString();
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                topSongs.Add(new AppleTopSong(title, song?["attributes"]?["albumName"]?.ToString()));
+            }
+        }
+
+        List<string> similar = [];
+        foreach (JsonNode? similarArtist in data?["views"]?["similar-artists"]?["data"]?.AsArray() ?? [])
+        {
+            string? name = similarArtist?["attributes"]?["name"]?.ToString();
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                similar.Add(name);
+            }
+        }
+
+        return new(StaticArtworkLookupStatus.Found, new AppleArtistDetails(artistId, artistName, topSongs, similar));
+    }
+
     private static bool IsAlbumCoverFallback(string path) =>
         path.StartsWith("/image/thumb/Music", StringComparison.OrdinalIgnoreCase) &&
         !path.Contains("/pr_source.", StringComparison.OrdinalIgnoreCase);

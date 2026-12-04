@@ -59,6 +59,12 @@ Up to 10 albums in one Apple request: `albums` (each with its `id` plus the fiel
 
 The credits the Apple Music web player shows for the closest matching song: `sections` (each a `title` such as "Production & Engineering" and `credits` with `name` and `roles`), plus `songId`, `title`, `artist`, `album` and `composer`. `album` and `durationMs` are optional tie-breakers. Uses the web player's catalog, not Apple's documented API, so it may change. Two Apple lookups per request (search, credits); nothing is cached.
 
+**Get Artist Details**
+
+```GET /api/v1/artist/details?artist=Radiohead```
+
+The Apple Music artist that best matches the name (exact name first): `id`, `name`, `topSongs` (`title`, `album`, most popular first) and `similarArtists` (names). Two Apple lookups per request (search, artist with its top songs and similar artists views); nothing is cached.
+
 **Get Global History**
 
 ```GET /api/v1/artwork/history```
