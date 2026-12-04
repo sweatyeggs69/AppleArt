@@ -50,7 +50,7 @@ public sealed class AppleLookupLimiter
 
         if (scope is { Throttled: false })
         {
-            Log.Information("Apple lookup limit reached for client {Client}", client.Key);
+            Log.Information("Apple lookup limit reached for a {ClientKind} client", client.Key.StartsWith(ClientIdentity.BulkPrefix, StringComparison.Ordinal) ? "bulk" : client.Relayed ? "relayed" : "direct");
         }
 
         if (scope != null)
