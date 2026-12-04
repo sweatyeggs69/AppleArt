@@ -3,5 +3,6 @@ public record AppleAlbumTrack(
     string Artist,
     int? TrackNumber,
     int? DiscNumber,
-    int? DurationMs
+    int? DurationMs,
+    bool IsExplicit
 );

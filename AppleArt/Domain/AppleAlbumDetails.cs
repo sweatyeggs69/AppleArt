@@ -9,5 +9,6 @@ public record AppleAlbumDetails(
     string ArtworkUrl,
     IReadOnlyList<AppleAlbumTrack> Tracks,
     string ReleaseType,
-    string? Description
+    string? Description,
+    bool IsExplicit
 );

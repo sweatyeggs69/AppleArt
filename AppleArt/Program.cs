@@ -383,13 +383,15 @@ try
                     artwork = details.ArtworkUrl,
                     type = details.ReleaseType,
                     description = details.Description,
+                    isExplicit = details.IsExplicit,
                     tracks = details.Tracks.Select(t => new
                     {
                         title = t.Title,
                         artist = t.Artist,
                         trackNumber = t.TrackNumber,
                         discNumber = t.DiscNumber,
-                        durationMs = t.DurationMs
+                        durationMs = t.DurationMs,
+                        isExplicit = t.IsExplicit
                     }),
                     isCached
                 });
@@ -445,13 +447,15 @@ try
                                 artwork = details.ArtworkUrl,
                                 type = details.ReleaseType,
                                 description = details.Description,
+                                isExplicit = details.IsExplicit,
                                 tracks = details.Tracks.Select(t => new
                                 {
                                     title = t.Title,
                                     artist = t.Artist,
                                     trackNumber = t.TrackNumber,
                                     discNumber = t.DiscNumber,
-                                    durationMs = t.DurationMs
+                                    durationMs = t.DurationMs,
+                                    isExplicit = t.IsExplicit
                                 })
                             };
                         }),

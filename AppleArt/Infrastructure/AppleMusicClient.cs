@@ -568,7 +568,8 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
                 trackArtist,
                 (int?)track?["trackNumber"],
                 (int?)track?["discNumber"],
-                (int?)track?["durationInMillis"]));
+                (int?)track?["durationInMillis"],
+                track?["contentRating"]?.ToString() == "explicit"));
         }
 
         tracks.Sort((a, b) => (a.DiscNumber ?? 1, a.TrackNumber ?? 0).CompareTo((b.DiscNumber ?? 1, b.TrackNumber ?? 0)));
@@ -582,7 +583,8 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             artworkUrl,
             tracks,
             ReleaseType(attrs),
-            EditorialNotes(attrs)));
+            EditorialNotes(attrs),
+            attrs?["contentRating"]?.ToString() == "explicit"));
     }
 
     [GeneratedRegex("<[^>]+>", RegexOptions.NonBacktracking)]
