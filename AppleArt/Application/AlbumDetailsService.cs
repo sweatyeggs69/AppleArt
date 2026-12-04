@@ -1,101 +1,63 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AnimatedArtworks.Infrastructure;
-using Microsoft.Extensions.Caching.Memory;
-using Serilog;
 
 namespace AnimatedArtworks.Application;
 
-public class AlbumDetailsService(
-    IAppleMusicClient appleMusicClient,
-    IMemoryCache cache,
-    KeyedLocker locker)
+public class AlbumDetailsService(IAppleMusicClient appleMusicClient, CachedAppleLookup lookup)
 {
-    private static readonly TimeSpan FoundTtl = TimeSpan.FromDays(1);
-    private static readonly TimeSpan NoMatchTtl = TimeSpan.FromHours(1);
+    private static readonly AppleCacheTtl Ttl = new(System.TimeSpan.FromDays(30), System.TimeSpan.FromDays(1));
+
+    private static string Key(string id, string storefront) => $"album-details|{storefront}|{id}";
 
     // Cached albums are answered without Apple; the rest share one catalog request and one lookup permit.
-    public async Task<(StaticArtworkLookupStatus Status, IReadOnlyDictionary<string, AppleAlbumDetailsResult> Albums)> LookupBatchAsync(
+    public async Task<(StaticArtworkLookupStatus Status, IReadOnlyDictionary<string, AppleAlbumDetailsResult> Albums, AppleCacheState State)> LookupBatchAsync(
         IReadOnlyList<string> ids, string storefront, CancellationToken ct)
     {
         Dictionary<string, AppleAlbumDetailsResult> albums = [];
+        Dictionary<string, AppleAlbumDetailsResult> stale = [];
         List<string> missing = [];
         foreach (string id in ids.Distinct())
         {
-            if (cache.TryGetValue(Key(id, storefront), out AppleAlbumDetailsResult cached))
+            if (lookup.TryGet(Key(id, storefront), Ttl, out StaticArtworkLookupStatus status, out AppleAlbumDetails? details, out bool isStale))
             {
-                albums[id] = cached;
+                (isStale ? stale : albums)[id] = new AppleAlbumDetailsResult(status, details);
+                if (!isStale) continue;
             }
-            else
-            {
-                missing.Add(id);
-            }
+            missing.Add(id);
         }
         if (missing.Count == 0)
         {
-            return (StaticArtworkLookupStatus.Found, albums);
+            return (StaticArtworkLookupStatus.Found, albums, AppleCacheState.Hit);
         }
 
-        var (status, fetched) = await appleMusicClient.LookupAlbumDetailsBatchAsync(missing, storefront, ct);
-        if (status != StaticArtworkLookupStatus.Found)
+        var (fetchStatus, fetched) = await appleMusicClient.LookupAlbumDetailsBatchAsync(missing, storefront, ct);
+        if (fetchStatus != StaticArtworkLookupStatus.Found)
         {
-            return (status, albums);
+            if (missing.Any(id => !stale.ContainsKey(id)))
+            {
+                return (fetchStatus, albums, AppleCacheState.Miss);
+            }
+            foreach (var (id, result) in stale) albums[id] = result;
+            return (StaticArtworkLookupStatus.Found, albums, AppleCacheState.Stale);
         }
 
         foreach (var (id, result) in fetched)
         {
-            switch (result.Status)
-            {
-                case StaticArtworkLookupStatus.Found:
-                    cache.Set(Key(id, storefront), result, Entry(FoundTtl));
-                    break;
-                case StaticArtworkLookupStatus.NoMatch:
-                    cache.Set(Key(id, storefront), result, Entry(NoMatchTtl));
-                    break;
-            }
+            lookup.Record(Key(id, storefront), result.Status, result.Details);
             albums[id] = result;
         }
-        return (StaticArtworkLookupStatus.Found, albums);
+        return (StaticArtworkLookupStatus.Found, albums, AppleCacheState.Miss);
     }
 
-    private static MemoryCacheEntryOptions Entry(TimeSpan ttl) => new() { AbsoluteExpirationRelativeToNow = ttl, Size = 1 };
-
-    private static string Key(string id, string storefront) => $"album-details|{storefront}|{id}";
-
-    public async Task<(AppleAlbumDetailsResult Result, bool IsCached)> LookupAsync(string id, string storefront, CancellationToken ct)
+    public async Task<(AppleAlbumDetailsResult Result, AppleCacheState State)> LookupAsync(string id, string storefront, CancellationToken ct)
     {
-        string key = Key(id, storefront);
-        if (cache.TryGetValue(key, out AppleAlbumDetailsResult cached))
+        var (status, details, state) = await lookup.GetAsync(Key(id, storefront), Ttl, async () =>
         {
-            return (cached, true);
-        }
-
-        IDisposable keyLock = await locker.LockAsync(key, ct);
-        try
-        {
-            if (cache.TryGetValue(key, out cached))
-            {
-                return (cached, true);
-            }
-
             AppleAlbumDetailsResult result = await appleMusicClient.LookupAlbumDetailsAsync(id, storefront, ct);
-            switch (result.Status)
-            {
-                case StaticArtworkLookupStatus.Found:
-                    cache.Set(key, result, Entry(FoundTtl));
-                    break;
-                case StaticArtworkLookupStatus.NoMatch:
-                    cache.Set(key, result, Entry(NoMatchTtl));
-                    break;
-            }
-            return (result, false);
-        }
-        finally
-        {
-            keyLock.Dispose();
-        }
+            return (result.Status, result.Details);
+        }, ct);
+        return (new AppleAlbumDetailsResult(status, details), state);
     }
 }
