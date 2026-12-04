@@ -76,6 +76,13 @@ public sealed class SqliteDatabase
                 last_fetched INTEGER NOT NULL
             ) WITHOUT ROWID;
 
+            CREATE TABLE IF NOT EXISTS apple_responses (
+                key          TEXT    NOT NULL PRIMARY KEY,
+                status       INTEGER NOT NULL,
+                value_json   TEXT,
+                last_fetched INTEGER NOT NULL
+            ) WITHOUT ROWID;
+
             CREATE TABLE IF NOT EXISTS legacy_imports (
                 name        TEXT    NOT NULL PRIMARY KEY,
                 source_file TEXT    NOT NULL,

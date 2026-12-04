@@ -43,11 +43,13 @@ Both return `results`, closest album title first, each with `url` (1000x1000), `
 
 Same response shape (empty `album`, no `releaseDate`, plus `logo`: a transparent HEIC wordmark when Apple has one), from the Apple Music catalog, with the same caching and limits, except artist results (photo and logo) are rechecked with Apple after 30 days.
 
+Album details, song credits and artist details send `X-AppleArt-Cache`: `hit` (answered from the cache), `miss` (asked Apple, logged as `Apple lookup <key>: <status>`) or `stale` (Apple failed or rate limited, so an expired saved answer was served).
+
 **Get Album Details**
 
 ```GET /api/v1/album/details?id=1440935467&country=us```
 
-The album (`title`, `artist`, `releaseDate`, `genre`, `copyright`, `artwork` at 1400x1400) and its `tracks` (`title`, `artist`, `trackNumber`, `discNumber`, `durationMs`) from the Apple Music catalog. `id` is the number at the end of an `appleMusicUrl`, `country` defaults to `us`. Kept in memory for a day (no-matches for an hour) and counted against the Apple lookup limits.
+The album (`title`, `artist`, `releaseDate`, `genre`, `copyright`, `artwork` at 1400x1400) and its `tracks` (`title`, `artist`, `trackNumber`, `discNumber`, `durationMs`) from the Apple Music catalog. `id` is the number at the end of an `appleMusicUrl`, `country` defaults to `us`. Saved in the SQLite cache and rechecked after 30 days (no-matches after a day); counted against the Apple lookup limits.
 
 ```GET /api/v1/album/details/batch?ids=1440935467,1440935468&country=us```
 
@@ -57,13 +59,13 @@ Up to 10 albums in one Apple request: `albums` (each with its `id` plus the fiel
 
 ```GET /api/v1/song/credits?artist=The+Weeknd&title=Blinding+Lights&album=After+Hours&durationMs=200040```
 
-The credits the Apple Music web player shows for the closest matching song: `sections` (each a `title` such as "Production & Engineering" and `credits` with `name` and `roles`), plus `songId`, `title`, `artist`, `album` and `composer`. `album` and `durationMs` are optional tie-breakers. Uses the web player's catalog, not Apple's documented API, so it may change. Two Apple lookups per request (search, credits); nothing is cached.
+The credits the Apple Music web player shows for the closest matching song: `sections` (each a `title` such as "Production & Engineering" and `credits` with `name` and `roles`), plus `songId`, `title`, `artist`, `album` and `composer`. `album` and `durationMs` are optional tie-breakers. Uses the web player's catalog, not Apple's documented API, so it may change. Two Apple lookups per request (search, credits). Saved in the SQLite cache by the exact query and rechecked after 90 days (no-matches after 7).
 
 **Get Artist Details**
 
 ```GET /api/v1/artist/details?artist=Radiohead```
 
-The Apple Music artist that best matches the name (exact name first): `id`, `name`, `topSongs` (`title`, `album`, most popular first) and `similarArtists` (names). Two Apple lookups per request (search, artist with its top songs and similar artists views); nothing is cached.
+The Apple Music artist that best matches the name (exact name first): `id`, `name`, `topSongs` (`title`, `album`, most popular first) and `similarArtists` (names). Two Apple lookups per request (search, artist with its top songs and similar artists views). Saved in the SQLite cache by name and rechecked after 7 days (no-matches after a day).
 
 **Get Global History**
 

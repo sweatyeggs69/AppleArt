@@ -76,8 +76,11 @@ try
     builder.Services.AddSingleton<StaticArtworkCache>();
     builder.Services.AddScoped<StaticArtworkService>();
     builder.Services.AddMemoryCache(options => options.SizeLimit = 50_000);
+    builder.Services.AddSingleton<AppleResponseCache>();
+    builder.Services.AddSingleton<CachedAppleLookup>();
     builder.Services.AddSingleton<AlbumDetailsService>();
     builder.Services.AddSingleton<SongCreditsService>();
+    builder.Services.AddSingleton<ArtistDetailsService>();
 
     builder.Services.AddCors(options =>
     {
@@ -367,7 +370,9 @@ try
         if (storefront.Length != 2 || !storefront.All(char.IsAsciiLetterLower))
             return Results.BadRequest("Country must be a two-letter storefront code.");
 
-        var (result, isCached) = await service.LookupAsync(id, storefront, ct);
+        var (result, cacheState) = await service.LookupAsync(id, storefront, ct);
+        SetCacheState(response, cacheState);
+        bool isCached = cacheState != AppleCacheState.Miss;
         switch (result.Status)
         {
             case StaticArtworkLookupStatus.Found:
@@ -424,7 +429,8 @@ try
         if (storefront.Length != 2 || !storefront.All(char.IsAsciiLetterLower))
             return Results.BadRequest("Country must be a two-letter storefront code.");
 
-        var (status, albums) = await service.LookupBatchAsync(idList, storefront, ct);
+        var (status, albums, cacheState) = await service.LookupBatchAsync(idList, storefront, ct);
+        SetCacheState(response, cacheState);
         switch (status)
         {
             case StaticArtworkLookupStatus.Found:
@@ -488,12 +494,13 @@ try
         if (durationMs is < 0 or > 86_400_000)
             return Results.BadRequest("Duration must be between 0 and 86400000 milliseconds.");
 
-        AppleSongCreditsResult result = await service.LookupAsync(artist, title, string.IsNullOrWhiteSpace(album) ? null : album, durationMs, ct);
+        var (result, cacheState) = await service.LookupAsync(artist, title, string.IsNullOrWhiteSpace(album) ? null : album, durationMs, ct);
+        SetCacheState(response, cacheState);
         switch (result.Status)
         {
             case StaticArtworkLookupStatus.Found:
                 AppleSongCredits credits = result.Credits!;
-                response.Headers.CacheControl = "no-store";
+                response.Headers.CacheControl = "public, max-age=86400";
                 return Results.Ok(new
                 {
                     songId = credits.SongId,
@@ -508,7 +515,7 @@ try
                     })
                 });
             case StaticArtworkLookupStatus.NoMatch:
-                response.Headers.CacheControl = "no-store";
+                response.Headers.CacheControl = "public, max-age=3600";
                 return Results.NotFound(new { message = "No credits found." });
             case StaticArtworkLookupStatus.RateLimited:
                 return Throttled(response);
@@ -520,7 +527,7 @@ try
 
     app.MapGet("/api/v1/artist/details", async (
         [FromQuery] string? artist,
-        [FromServices] IAppleMusicClient appleMusicClient,
+        [FromServices] ArtistDetailsService service,
         [FromServices] ILogger<Program> logger,
         HttpResponse response,
         CancellationToken ct) =>
@@ -532,7 +539,8 @@ try
         if (artist.Length > MaxQueryLength)
             return Results.BadRequest("Artist must be 200 characters or fewer.");
 
-        AppleArtistDetailsResult result = await appleMusicClient.LookupArtistDetailsAsync(artist, ct);
+        var (result, cacheState) = await service.LookupAsync(artist, ct);
+        SetCacheState(response, cacheState);
         switch (result.Status)
         {
             case StaticArtworkLookupStatus.Found:
@@ -607,6 +615,10 @@ try
                 return Results.Problem("Apple lookup failed.", statusCode: StatusCodes.Status502BadGateway);
         }
     }
+
+    // hit: answered from the database; stale: Apple failed, so an expired row was served; miss: asked Apple.
+    static void SetCacheState(HttpResponse response, AppleCacheState state) =>
+        response.Headers["X-AppleArt-Cache"] = state.ToString().ToLowerInvariant();
 
     static IResult Throttled(HttpResponse response)
     {
