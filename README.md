@@ -57,7 +57,7 @@ Up to 10 albums in one Apple request: `albums` (each with its `id` plus the fiel
 
 ```GET /api/v1/song/credits?artist=The+Weeknd&title=Blinding+Lights&album=After+Hours&durationMs=200040```
 
-The credits the Apple Music web player shows for the closest matching song: `sections` (each a `title` such as "Production & Engineering" and `credits` with `name` and `roles`), plus `songId`, `title`, `artist`, `album` and `composer`. `album` and `durationMs` are optional tie-breakers. Uses the web player's catalog, not Apple's documented API, so it may change. Two Apple lookups per uncached song (search, credits), kept in memory for 7 days (no-matches for a day).
+The credits the Apple Music web player shows for the closest matching song: `sections` (each a `title` such as "Production & Engineering" and `credits` with `name` and `roles`), plus `songId`, `title`, `artist`, `album` and `composer`. `album` and `durationMs` are optional tie-breakers. Uses the web player's catalog, not Apple's documented API, so it may change. Two Apple lookups per request (search, credits); nothing is cached.
 
 **Get Global History**
 

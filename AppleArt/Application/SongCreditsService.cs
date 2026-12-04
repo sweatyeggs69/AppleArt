@@ -1,53 +1,13 @@
-using System;
 using System.Threading;
 using System.Threading.Tasks;
-using AnimatedArtworks.Infrastructure;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace AnimatedArtworks.Application;
 
-public class SongCreditsService(
-    IAppleMusicClient appleMusicClient,
-    IMemoryCache cache,
-    KeyedLocker locker)
+public class SongCreditsService(IAppleMusicClient appleMusicClient)
 {
-    private static readonly TimeSpan FoundTtl = TimeSpan.FromDays(7);
-    private static readonly TimeSpan NoMatchTtl = TimeSpan.FromDays(1);
-
-    public async Task<(AppleSongCreditsResult Result, bool IsCached)> LookupAsync(
+    public Task<AppleSongCreditsResult> LookupAsync(
         string artist, string title, string? album, int? durationMs, CancellationToken ct)
-    {
-        string key = $"song-credits|{CacheKeyNormalizer.Normalize(artist)}|{CacheKeyNormalizer.Normalize(title)}|{CacheKeyNormalizer.Normalize(album)}";
-        if (cache.TryGetValue(key, out AppleSongCreditsResult cached))
-        {
-            return (cached, true);
-        }
-
-        IDisposable keyLock = await locker.LockAsync(key, ct);
-        try
-        {
-            if (cache.TryGetValue(key, out cached))
-            {
-                return (cached, true);
-            }
-
-            AppleSongCreditsResult result = await FetchAsync(artist, title, album, durationMs, ct);
-            switch (result.Status)
-            {
-                case StaticArtworkLookupStatus.Found:
-                    cache.Set(key, result, Entry(FoundTtl));
-                    break;
-                case StaticArtworkLookupStatus.NoMatch:
-                    cache.Set(key, result, Entry(NoMatchTtl));
-                    break;
-            }
-            return (result, false);
-        }
-        finally
-        {
-            keyLock.Dispose();
-        }
-    }
+        => FetchAsync(artist, title, album, durationMs, ct);
 
     private async Task<AppleSongCreditsResult> FetchAsync(string artist, string title, string? album, int? durationMs, CancellationToken ct)
     {
@@ -67,6 +27,4 @@ public class SongCreditsService(
             ? new(status, new AppleSongCredits(song.Id, song.Title, song.Artist, song.Album, song.Composer, sections))
             : new(status);
     }
-
-    private static MemoryCacheEntryOptions Entry(TimeSpan ttl) => new() { AbsoluteExpirationRelativeToNow = ttl, Size = 1 };
 }

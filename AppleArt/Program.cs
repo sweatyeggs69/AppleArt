@@ -484,12 +484,12 @@ try
         if (durationMs is < 0 or > 86_400_000)
             return Results.BadRequest("Duration must be between 0 and 86400000 milliseconds.");
 
-        var (result, isCached) = await service.LookupAsync(artist, title, string.IsNullOrWhiteSpace(album) ? null : album, durationMs, ct);
+        AppleSongCreditsResult result = await service.LookupAsync(artist, title, string.IsNullOrWhiteSpace(album) ? null : album, durationMs, ct);
         switch (result.Status)
         {
             case StaticArtworkLookupStatus.Found:
                 AppleSongCredits credits = result.Credits!;
-                response.Headers.CacheControl = "public, max-age=86400";
+                response.Headers.CacheControl = "no-store";
                 return Results.Ok(new
                 {
                     songId = credits.SongId,
@@ -501,11 +501,10 @@ try
                     {
                         title = section.Title,
                         credits = section.Credits.Select(credit => new { name = credit.Name, roles = credit.Roles })
-                    }),
-                    isCached
+                    })
                 });
             case StaticArtworkLookupStatus.NoMatch:
-                response.Headers.CacheControl = "public, max-age=3600";
+                response.Headers.CacheControl = "no-store";
                 return Results.NotFound(new { message = "No credits found." });
             case StaticArtworkLookupStatus.RateLimited:
                 return Throttled(response);
