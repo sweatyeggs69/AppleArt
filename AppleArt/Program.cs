@@ -518,6 +518,44 @@ try
         }
     }).RequireRateLimiting("ApiRateLimit");
 
+    app.MapGet("/api/v1/artist/details", async (
+        [FromQuery] string? artist,
+        [FromServices] IAppleMusicClient appleMusicClient,
+        [FromServices] ILogger<Program> logger,
+        HttpResponse response,
+        CancellationToken ct) =>
+    {
+        logger.LogDebug("Incoming Request: Artist Details -> Artist: {Artist}", artist);
+
+        if (string.IsNullOrWhiteSpace(artist))
+            return Results.BadRequest("Artist must be provided.");
+        if (artist.Length > MaxQueryLength)
+            return Results.BadRequest("Artist must be 200 characters or fewer.");
+
+        AppleArtistDetailsResult result = await appleMusicClient.LookupArtistDetailsAsync(artist, ct);
+        switch (result.Status)
+        {
+            case StaticArtworkLookupStatus.Found:
+                AppleArtistDetails details = result.Details!;
+                response.Headers.CacheControl = "public, max-age=86400";
+                return Results.Ok(new
+                {
+                    id = details.Id,
+                    name = details.Name,
+                    topSongs = details.TopSongs.Select(song => new { title = song.Title, album = song.Album }),
+                    similarArtists = details.SimilarArtists
+                });
+            case StaticArtworkLookupStatus.NoMatch:
+                response.Headers.CacheControl = "public, max-age=3600";
+                return Results.NotFound(new { message = "Artist not found." });
+            case StaticArtworkLookupStatus.RateLimited:
+                return Throttled(response);
+            default:
+                response.Headers.CacheControl = "no-store";
+                return Results.Problem("Apple lookup failed.", statusCode: StatusCodes.Status502BadGateway);
+        }
+    }).RequireRateLimiting("ApiRateLimit");
+
     app.MapGet("/api/v1/artwork/history", (HttpResponse response, [FromServices] ArtworkCache cache) =>
     {
         response.Headers.CacheControl = "public, max-age=86400";

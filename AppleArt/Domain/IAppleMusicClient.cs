@@ -24,4 +24,6 @@ public interface IAppleMusicClient
     Task<AppleSongMatchResult> SearchSongAsync(string artist, string title, string? album, int? durationMs, CancellationToken ct);
 
     Task<(StaticArtworkLookupStatus Status, IReadOnlyList<AppleCreditSection> Sections)> LookupSongCreditsAsync(string songId, CancellationToken ct);
+
+    Task<AppleArtistDetailsResult> LookupArtistDetailsAsync(string artist, CancellationToken ct);
 }
