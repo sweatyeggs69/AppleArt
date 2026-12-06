@@ -11,6 +11,8 @@ public class AlbumDetailsService(IAppleMusicClient appleMusicClient, CachedApple
 
     private static string Key(string id, string storefront) => $"album-details|{storefront}|{id}";
 
+    private static bool MissingColors(AppleAlbumDetails details) => details.Colors == null;
+
     // Cached albums are answered without Apple; the rest share one catalog request and one lookup permit.
     public async Task<(StaticArtworkLookupStatus Status, IReadOnlyDictionary<string, AppleAlbumDetailsResult> Albums, AppleCacheState State)> LookupBatchAsync(
         IReadOnlyList<string> ids, string storefront, CancellationToken ct)
@@ -20,7 +22,7 @@ public class AlbumDetailsService(IAppleMusicClient appleMusicClient, CachedApple
         List<string> missing = [];
         foreach (string id in ids.Distinct())
         {
-            if (lookup.TryGet(Key(id, storefront), Ttl, out StaticArtworkLookupStatus status, out AppleAlbumDetails? details, out bool isStale))
+            if (lookup.TryGet(Key(id, storefront), Ttl, out StaticArtworkLookupStatus status, out AppleAlbumDetails? details, out bool isStale, MissingColors))
             {
                 (isStale ? stale : albums)[id] = new AppleAlbumDetailsResult(status, details);
                 if (!isStale) continue;
@@ -57,7 +59,7 @@ public class AlbumDetailsService(IAppleMusicClient appleMusicClient, CachedApple
         {
             AppleAlbumDetailsResult result = await appleMusicClient.LookupAlbumDetailsAsync(id, storefront, ct);
             return (result.Status, result.Details);
-        }, ct);
+        }, ct, MissingColors);
         return (new AppleAlbumDetailsResult(status, details), state);
     }
 }

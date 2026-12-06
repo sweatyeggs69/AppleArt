@@ -43,6 +43,8 @@ Both return `results`, closest album title first, each with `url` (1000x1000), `
 
 Same response shape (empty `album`, no `releaseDate`, plus `logo`: a transparent HEIC wordmark when Apple has one), from the Apple Music catalog, with the same caching and limits, except artist results (photo and logo) are rechecked with Apple after 30 days.
 
+Animated artwork, static artwork, artist images and album details also return Apple Music's artwork colors: `bgColor` and `textColor1` to `textColor4`, six-digit hex without `#`, or `null` when Apple has none (and for artists without a photo). Results cached before these fields existed are fetched again on their next request.
+
 Album details, song credits and artist details send `X-AppleArt-Cache`: `hit` (answered from the cache), `miss` (asked Apple, logged as `Apple lookup <key>: <status>`) or `stale` (Apple failed or rate limited, so an expired saved answer was served).
 
 **Get Album Details**

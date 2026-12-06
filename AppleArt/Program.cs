@@ -250,6 +250,11 @@ try
                     url_tall = entry.M3u8UrlTall == "NONE" ? null : entry.M3u8UrlTall, 
                     artist = entry.Artist, 
                     album = entry.Album, 
+                    bgColor = entry.Colors?.BgColor,
+                    textColor1 = entry.Colors?.TextColor1,
+                    textColor2 = entry.Colors?.TextColor2,
+                    textColor3 = entry.Colors?.TextColor3,
+                    textColor4 = entry.Colors?.TextColor4,
                     isCached 
                 });
             }
@@ -288,6 +293,11 @@ try
                     url_tall = entry.M3u8UrlTall == "NONE" ? null : entry.M3u8UrlTall, 
                     artist = entry.Artist, 
                     album = entry.Album, 
+                    bgColor = entry.Colors?.BgColor,
+                    textColor1 = entry.Colors?.TextColor1,
+                    textColor2 = entry.Colors?.TextColor2,
+                    textColor3 = entry.Colors?.TextColor3,
+                    textColor4 = entry.Colors?.TextColor4,
                     isCached 
                 });
             }
@@ -389,6 +399,11 @@ try
                     type = details.ReleaseType,
                     description = details.Description,
                     isExplicit = details.IsExplicit,
+                    bgColor = details.Colors?.BgColor,
+                    textColor1 = details.Colors?.TextColor1,
+                    textColor2 = details.Colors?.TextColor2,
+                    textColor3 = details.Colors?.TextColor3,
+                    textColor4 = details.Colors?.TextColor4,
                     tracks = details.Tracks.Select(t => new
                     {
                         title = t.Title,
@@ -454,6 +469,11 @@ try
                                 type = details.ReleaseType,
                                 description = details.Description,
                                 isExplicit = details.IsExplicit,
+                                bgColor = details.Colors?.BgColor,
+                                textColor1 = details.Colors?.TextColor1,
+                                textColor2 = details.Colors?.TextColor2,
+                                textColor3 = details.Colors?.TextColor3,
+                                textColor4 = details.Colors?.TextColor4,
                                 tracks = details.Tracks.Select(t => new
                                 {
                                     title = t.Title,
@@ -601,7 +621,12 @@ try
                         type = a.ReleaseType,
                         isExplicit = a.IsExplicit,
                         description = a.Description,
-                        genre = a.Genre
+                        genre = a.Genre,
+                        bgColor = a.Colors?.BgColor,
+                        textColor1 = a.Colors?.TextColor1,
+                        textColor2 = a.Colors?.TextColor2,
+                        textColor3 = a.Colors?.TextColor3,
+                        textColor4 = a.Colors?.TextColor4
                     }),
                     isCached
                 });

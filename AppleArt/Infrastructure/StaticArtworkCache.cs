@@ -7,7 +7,7 @@ namespace AnimatedArtworks.Infrastructure;
 
 // Persisted like animated artwork: found results are kept for good, no-matches expire after 30 days.
 // Artist results carry the logo, which Apple can change, so they are rechecked after 30 days too.
-// Album results saved before the release type existed are rechecked once to pick it up.
+// Results saved before the release type or artwork colors existed are rechecked once to pick them up.
 // Keyed by the exact (trimmed, case-folded) query, so a no-match only answers that same query.
 public sealed class StaticArtworkCache(SqliteDatabase database)
 {
@@ -62,9 +62,9 @@ public sealed class StaticArtworkCache(SqliteDatabase database)
         }
 
         result = new StaticArtworkLookupResult(StaticArtworkLookupStatus.Found, artworks);
-        isStale = key.StartsWith(ArtistKeyPrefix, StringComparison.Ordinal)
+        isStale = artworks.Any(a => a.Colors == null) || (key.StartsWith(ArtistKeyPrefix, StringComparison.Ordinal)
             ? DateTime.UtcNow - lastFetched >= ArtistRecheckInterval
-            : artworks.Any(a => a.ReleaseType == null || a.IsExplicit == null);
+            : artworks.Any(a => a.ReleaseType == null || a.IsExplicit == null));
         return true;
     }
 

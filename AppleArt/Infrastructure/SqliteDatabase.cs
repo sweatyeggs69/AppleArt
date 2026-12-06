@@ -46,7 +46,8 @@ public sealed class SqliteDatabase
                 is_animated       INTEGER NOT NULL,
                 last_fetched      INTEGER NOT NULL,
                 download_count    INTEGER NOT NULL DEFAULT 0,
-                search_count      INTEGER NOT NULL DEFAULT 0
+                search_count      INTEGER NOT NULL DEFAULT 0,
+                colors_json       TEXT
             ) WITHOUT ROWID;
 
             -- Covers the artist/album match: an exact album seek, then the artist check on the matching rows.
@@ -92,7 +93,23 @@ public sealed class SqliteDatabase
             """;
         command.ExecuteNonQuery();
 
+        AddArtworkColorsColumn(connection);
         PurgeStaleMetadataResolutions(connection);
+    }
+
+    // Rows without colors_json predate artwork colors and are fetched again on their next request.
+    private static void AddArtworkColorsColumn(SqliteConnection connection)
+    {
+        using var check = connection.CreateCommand();
+        check.CommandText = "SELECT COUNT(*) FROM pragma_table_info('artworks') WHERE name = 'colors_json';";
+        if (Convert.ToInt64(check.ExecuteScalar()) > 0)
+        {
+            return;
+        }
+
+        using var alter = connection.CreateCommand();
+        alter.CommandText = "ALTER TABLE artworks ADD COLUMN colors_json TEXT;";
+        alter.ExecuteNonQuery();
     }
 
     // v1: resolutions saved by the old substring search could point at the wrong edition

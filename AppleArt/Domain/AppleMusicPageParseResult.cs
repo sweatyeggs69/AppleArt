@@ -11,5 +11,6 @@ public readonly record struct AppleMusicPageParseResult(
     string? UrlSquare = null,
     string? UrlTall = null,
     string Artist = "Unknown Artist",
-    string Album = "Unknown Album"
+    string Album = "Unknown Album",
+    ArtworkColors? Colors = null
 );
