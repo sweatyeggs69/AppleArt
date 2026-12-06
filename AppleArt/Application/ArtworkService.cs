@@ -59,7 +59,7 @@ public partial class ArtworkService(
         string normalizedUrl = target.CacheKey;
 
         ArtworkCacheEntry? cachedEntry = cache.GetByUrl(normalizedUrl);
-        if (cachedEntry != null && !NeedsRefresh(cachedEntry))
+        if (cachedEntry != null && !NeedsRefresh(cachedEntry) && cachedEntry.Colors != null)
         {
             Log.Debug("URL cache hit: {AppleMusicUrl}", normalizedUrl);
             return (cachedEntry, true, false);
@@ -80,7 +80,7 @@ public partial class ArtworkService(
         try
         {
             cachedEntry = cache.GetByUrl(normalizedUrl);
-            if (cachedEntry != null && !NeedsRefresh(cachedEntry))
+            if (cachedEntry != null && !NeedsRefresh(cachedEntry) && cachedEntry.Colors != null)
             {
                 Log.Debug("URL cache hit after lock: {AppleMusicUrl}", normalizedUrl);
                 return (cachedEntry, true, false);
@@ -105,7 +105,7 @@ public partial class ArtworkService(
             if (parseResult.Status == AppleMusicPageParseStatus.Error)
             {
                 Log.Information("Album page request failed for URL: {AppleMusicUrl}.", normalizedUrl);
-                return (null, false, false);
+                return (cachedEntry, cachedEntry != null, false);
             }
 
             string? m3U8Url = parseResult.UrlSquare;
@@ -123,7 +123,8 @@ public partial class ArtworkService(
                 M3u8UrlTall: m3U8UrlTall ?? "NONE",
                 LastFetched: DateTime.UtcNow,
                 DownloadCount: downloadCount,
-                SearchCount: searchCount
+                SearchCount: searchCount,
+                Colors: parseResult.Colors ?? ArtworkColors.None
             );
 
             cache.SaveEntry(newEntry);
@@ -190,6 +191,10 @@ public partial class ArtworkService(
 
                 // Remember the match, so the next request for this pair is a key lookup instead of a fuzzy scan.
                 metadataResolutionCache.SaveResolvedUrl(artist, album, cachedEntry.AppleMusicUrl);
+                if (cachedEntry.Colors == null)
+                {
+                    return await GetArtworkByUrlAsync(cachedEntry.AppleMusicUrl, ct);
+                }
                 return (cachedEntry, true);
             }
 

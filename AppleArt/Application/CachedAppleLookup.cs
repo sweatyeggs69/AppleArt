@@ -19,9 +19,10 @@ public sealed record AppleCacheTtl(TimeSpan Found, TimeSpan NoMatch);
 public sealed class CachedAppleLookup(AppleResponseCache cache, KeyedLocker locker, ILogger<CachedAppleLookup> logger)
 {
     public async Task<(StaticArtworkLookupStatus Status, T? Value, AppleCacheState State)> GetAsync<T>(
-        string key, AppleCacheTtl ttl, Func<Task<(StaticArtworkLookupStatus Status, T? Value)>> fetch, CancellationToken ct) where T : class
+        string key, AppleCacheTtl ttl, Func<Task<(StaticArtworkLookupStatus Status, T? Value)>> fetch, CancellationToken ct,
+        Func<T, bool>? isOutdated = null) where T : class
     {
-        if (TryGet(key, ttl, out StaticArtworkLookupStatus status, out T? value, out bool stale) && !stale)
+        if (TryGet(key, ttl, out StaticArtworkLookupStatus status, out T? value, out bool stale, isOutdated) && !stale)
         {
             return (status, value, AppleCacheState.Hit);
         }
@@ -29,7 +30,7 @@ public sealed class CachedAppleLookup(AppleResponseCache cache, KeyedLocker lock
         IDisposable keyLock = await locker.LockAsync("apple|" + key, ct);
         try
         {
-            bool hasCached = cache.TryGet(key, ttl.Found, ttl.NoMatch, out status, out value, out bool isStale);
+            bool hasCached = TryGet(key, ttl, out status, out value, out bool isStale, isOutdated);
             if (hasCached && !isStale)
             {
                 return (status, value, AppleCacheState.Hit);
@@ -49,8 +50,14 @@ public sealed class CachedAppleLookup(AppleResponseCache cache, KeyedLocker lock
         }
     }
 
-    public bool TryGet<T>(string key, AppleCacheTtl ttl, out StaticArtworkLookupStatus status, out T? value, out bool isStale) where T : class =>
-        cache.TryGet(key, ttl.Found, ttl.NoMatch, out status, out value, out isStale);
+    // isOutdated marks a saved value from before a field existed as stale, so it is fetched again but still served if Apple fails.
+    public bool TryGet<T>(string key, AppleCacheTtl ttl, out StaticArtworkLookupStatus status, out T? value, out bool isStale,
+        Func<T, bool>? isOutdated = null) where T : class
+    {
+        bool found = cache.TryGet(key, ttl.Found, ttl.NoMatch, out status, out value, out isStale);
+        isStale |= value is not null && isOutdated?.Invoke(value) == true;
+        return found;
+    }
 
     public void Record<T>(string key, StaticArtworkLookupStatus status, T? value) where T : class
     {

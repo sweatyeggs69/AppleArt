@@ -280,7 +280,8 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
 
         return new StaticArtwork(artistName, albumName, fullUrl, thumbnailUrl, pageUri.GetLeftPart(UriPartial.Path),
             attrs?["releaseDate"]?.ToString(), ReleaseType: ReleaseType(attrs),
-            IsExplicit: attrs?["contentRating"]?.ToString() == "explicit");
+            IsExplicit: attrs?["contentRating"]?.ToString() == "explicit",
+            Colors: ParseArtworkColors(attrs?["artwork"]));
     }
 
     // Apple flags singles and compilations; EPs are only marked by the " - EP" title suffix.
@@ -291,6 +292,18 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
         if (attrs?["name"]?.ToString().EndsWith(" - EP", StringComparison.Ordinal) == true) return "ep";
         return "album";
     }
+
+    private static ArtworkColors ParseArtworkColors(JsonNode? artwork) => new(
+        HexColor(artwork?["bgColor"]),
+        HexColor(artwork?["textColor1"]),
+        HexColor(artwork?["textColor2"]),
+        HexColor(artwork?["textColor3"]),
+        HexColor(artwork?["textColor4"]));
+
+    private static string? HexColor(JsonNode? node) =>
+        node?.GetValueKind() == System.Text.Json.JsonValueKind.String && node.ToString() is { Length: 6 } hex && hex.All(char.IsAsciiHexDigit)
+            ? hex
+            : null;
 
     private static StaticArtworkLookupResult CatalogAlbumsResult(JsonNode? data)
     {
@@ -584,7 +597,8 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             tracks,
             ReleaseType(attrs),
             EditorialNotes(attrs),
-            attrs?["contentRating"]?.ToString() == "explicit"));
+            attrs?["contentRating"]?.ToString() == "explicit",
+            ParseArtworkColors(attrs?["artwork"])));
     }
 
     [GeneratedRegex("<[^>]+>", RegexOptions.NonBacktracking)]
@@ -666,18 +680,21 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             // Artists without a photo get one of their album covers (".../Music125/.../195081965314.jpg"); label-supplied
             // photos also live under "Music…" paths but are named pr_source. Photo-less artists are still returned, with
             // empty image URLs, so their bio and genre can be used.
+            ArtworkColors colors = ParseArtworkColors(attrs?["artwork"]);
             if (!TryBuildTemplateArtworkUrl(template, 1000, out string fullUrl) ||
                 IsAlbumCoverFallback(new Uri(fullUrl).AbsolutePath) ||
                 !TryBuildTemplateArtworkUrl(template, 600, out string thumbnailUrl))
             {
                 fullUrl = string.Empty;
                 thumbnailUrl = string.Empty;
+                colors = ArtworkColors.None;
             }
 
             artworks.Add(new StaticArtwork(name, string.Empty, fullUrl, thumbnailUrl, pageUri.GetLeftPart(UriPartial.Path), null,
                 BuildLogoUrl(attrs?["editorialArtwork"]?["musicContentColorLogoTrimmed"]),
                 Description: PlainText(attrs?["artistBio"]?.ToString()) ?? EditorialNotes(attrs),
-                Genre: attrs?["genreNames"]?.AsArray().Select(g => g?.ToString()).FirstOrDefault(g => !string.IsNullOrWhiteSpace(g) && g != "Music")));
+                Genre: attrs?["genreNames"]?.AsArray().Select(g => g?.ToString()).FirstOrDefault(g => !string.IsNullOrWhiteSpace(g) && g != "Music"),
+                Colors: colors));
         }
 
         return artworks.Count > 0
@@ -907,6 +924,7 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             videos?["motionDetailSquare"]?["video"]?.ToString(),
             videos?["motionDetailTall"]?["video"]?.ToString(),
             artistName,
-            albumName);
+            albumName,
+            ParseArtworkColors(attrs["artwork"]));
     }
 }

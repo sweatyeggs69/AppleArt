@@ -10,5 +10,6 @@ public record AppleAlbumDetails(
     IReadOnlyList<AppleAlbumTrack> Tracks,
     string ReleaseType,
     string? Description,
-    bool IsExplicit
+    bool IsExplicit,
+    ArtworkColors? Colors = null
 );

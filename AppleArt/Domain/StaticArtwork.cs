@@ -9,5 +9,6 @@ public record StaticArtwork(
     string? ReleaseType = null,
     bool? IsExplicit = null,
     string? Description = null,
-    string? Genre = null
+    string? Genre = null,
+    ArtworkColors? Colors = null
 );

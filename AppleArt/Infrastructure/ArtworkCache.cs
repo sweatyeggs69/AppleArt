@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading;
 using Microsoft.Data.Sqlite;
 
@@ -8,7 +9,7 @@ namespace AnimatedArtworks.Infrastructure;
 public sealed class ArtworkCache(SqliteDatabase database)
 {
     private const string EntryColumns =
-        "apple_music_url, artist, album, m3u8_url, m3u8_url_tall, last_fetched, download_count, search_count";
+        "apple_music_url, artist, album, m3u8_url, m3u8_url_tall, last_fetched, download_count, search_count, colors_json";
 
     private static readonly TimeSpan StatsTtl = TimeSpan.FromMinutes(1);
 
@@ -133,10 +134,10 @@ public sealed class ArtworkCache(SqliteDatabase database)
         command.CommandText = $"""
             INSERT INTO artworks (
                 apple_music_url, artist, album, normalized_artist, normalized_album,
-                m3u8_url, m3u8_url_tall, is_animated, last_fetched, download_count, search_count)
+                m3u8_url, m3u8_url_tall, is_animated, last_fetched, download_count, search_count, colors_json)
             VALUES (
                 $url, $artist, $album, $normalizedArtist, $normalizedAlbum,
-                $m3u8Url, $m3u8UrlTall, $isAnimated, $lastFetched, $downloadCount, $searchCount)
+                $m3u8Url, $m3u8UrlTall, $isAnimated, $lastFetched, $downloadCount, $searchCount, $colors)
             {(overwriteExisting
                 ? """
                   ON CONFLICT (apple_music_url) DO UPDATE SET
@@ -149,7 +150,8 @@ public sealed class ArtworkCache(SqliteDatabase database)
                       is_animated = excluded.is_animated,
                       last_fetched = excluded.last_fetched,
                       download_count = excluded.download_count,
-                      search_count = excluded.search_count
+                      search_count = excluded.search_count,
+                      colors_json = excluded.colors_json
                   """
                 : "ON CONFLICT (apple_music_url) DO NOTHING")}
             """;
@@ -157,7 +159,7 @@ public sealed class ArtworkCache(SqliteDatabase database)
         foreach (string name in new[]
                  {
                      "$url", "$artist", "$album", "$normalizedArtist", "$normalizedAlbum", "$m3u8Url",
-                     "$m3u8UrlTall", "$isAnimated", "$lastFetched", "$downloadCount", "$searchCount"
+                     "$m3u8UrlTall", "$isAnimated", "$lastFetched", "$downloadCount", "$searchCount", "$colors"
                  })
         {
             command.Parameters.Add(new SqliteParameter { ParameterName = name });
@@ -182,6 +184,7 @@ public sealed class ArtworkCache(SqliteDatabase database)
         command.Parameters["$lastFetched"].Value = SqliteDatabase.ToUnixMilliseconds(entry.LastFetched);
         command.Parameters["$downloadCount"].Value = entry.DownloadCount;
         command.Parameters["$searchCount"].Value = entry.SearchCount;
+        command.Parameters["$colors"].Value = entry.Colors is null ? DBNull.Value : JsonSerializer.Serialize(entry.Colors);
     }
 
     private static ArtworkCacheEntry ReadEntry(SqliteDataReader reader)
@@ -194,7 +197,8 @@ public sealed class ArtworkCache(SqliteDatabase database)
             M3u8UrlTall: reader.IsDBNull(4) ? null : reader.GetString(4),
             LastFetched: SqliteDatabase.FromUnixMilliseconds(reader.GetInt64(5)),
             DownloadCount: reader.GetInt32(6),
-            SearchCount: reader.GetInt32(7)
+            SearchCount: reader.GetInt32(7),
+            Colors: reader.IsDBNull(8) ? null : JsonSerializer.Deserialize<ArtworkColors>(reader.GetString(8))
         );
     }
 }

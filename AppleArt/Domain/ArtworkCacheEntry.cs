@@ -8,5 +8,6 @@ public record ArtworkCacheEntry(
     string? M3u8UrlTall,
     DateTime LastFetched,
     int DownloadCount = 0,
-    int SearchCount = 0
+    int SearchCount = 0,
+    ArtworkColors? Colors = null
 );
