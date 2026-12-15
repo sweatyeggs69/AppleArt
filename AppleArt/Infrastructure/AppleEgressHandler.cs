@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace AnimatedArtworks.Infrastructure;
 
 // Every outgoing request, including each redirect hop, must target an Apple host over HTTPS.
-public sealed class AppleEgressHandler(AdminMetrics metrics) : DelegatingHandler
+public sealed class AppleEgressHandler : DelegatingHandler
 {
     private const int MaxRedirects = 5;
 
@@ -39,20 +39,10 @@ public sealed class AppleEgressHandler(AdminMetrics metrics) : DelegatingHandler
                 throw new HttpRequestException($"Blocked request to non-Apple host: {current.RequestUri?.Host}");
             }
 
-            HttpResponseMessage response;
-            try
-            {
-                response = await base.SendAsync(current, ct);
-            }
-            catch (Exception)
-            {
-                metrics.RecordAppleFailure();
-                throw;
-            }
+            HttpResponseMessage response = await base.SendAsync(current, ct);
 
             if (!IsRedirect(response.StatusCode) || response.Headers.Location is not { } location)
             {
-                metrics.RecordAppleResponse((int)response.StatusCode);
                 return response;
             }
 
