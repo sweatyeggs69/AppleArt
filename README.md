@@ -45,7 +45,7 @@ Same response shape (empty `album`, no `releaseDate`, plus `logo`: a transparent
 
 Animated artwork, static artwork, artist images and album details also return Apple Music's artwork colors: `bgColor` and `textColor1` to `textColor4`, six-digit hex without `#`, or `null` when Apple has none (and for artists without a photo). Results cached before these fields existed are fetched again on their next request.
 
-Album details, song credits and artist details send `X-AppleArt-Cache`: `hit` (answered from the cache), `miss` (asked Apple, logged as `Apple lookup <key>: <status>`) or `stale` (Apple failed or rate limited, so an expired saved answer was served).
+Every lookup endpoint sends `X-AppleArt-Cache`: `hit` (answered from the cache), `miss` (asked Apple, logged as `Apple lookup <key>: <status>`) or `stale` (Apple failed or rate limited, so an expired saved answer was served).
 
 **Get Album Details**
 
@@ -72,6 +72,14 @@ The Apple Music artist that best matches the name (exact name first): `id`, `nam
 **Get Global History**
 
 ```GET /api/v1/artwork/history```
+
+## Admin
+Set `ADMIN_PASSWORD` to turn on the admin page at `/admin` (unset, `/admin` answers 404). It signs in with that password (5 tries a minute) and keeps a 30-day session cookie.
+
+- **Overview:** requests, cache hit rate, Apple calls and failures since the last restart, database counts and the last 200 requests (no client addresses).
+- **No Matches:** artists and albums Apple had nothing for. Retry clears the saved no-match; Link searches Apple Music (or takes a pasted artist link) and pins that artist to the name.
+- **Overrides:** pinned artists (artist search and artist details for that name use the pinned Apple artist, returned under the requested name), hidden logos (by Apple artist) and blocked artwork (animated and static covers, by Apple album). Overrides apply to every response at once; pins clear the saved artist results so they are fetched again. The Tromme API Worker and the app still keep their own copies until those expire.
+- **Cache:** browse, search, view and delete saved entries, or clear one artist so the next request asks Apple again.
 
 ## Origin Secret
 Set `ORIGIN_SECRET` to make `/api` require a matching `X-Origin-Secret` header (the Tromme API Worker adds it). Unset, the API is open.

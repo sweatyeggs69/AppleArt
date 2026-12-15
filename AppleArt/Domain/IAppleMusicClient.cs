@@ -16,6 +16,10 @@ public interface IAppleMusicClient
 
     Task<StaticArtworkLookupResult> SearchArtistArtworkAsync(string artist, CancellationToken ct);
 
+    Task<StaticArtworkLookupResult> SearchArtistCandidatesAsync(string term, CancellationToken ct);
+
+    Task<StaticArtworkLookupResult> LookupArtistArtworkAsync(IReadOnlyList<string> artistIds, CancellationToken ct);
+
     Task<AppleAlbumDetailsResult> LookupAlbumDetailsAsync(string id, string storefront, CancellationToken ct);
 
     Task<(StaticArtworkLookupStatus Status, IReadOnlyDictionary<string, AppleAlbumDetailsResult> Albums)> LookupAlbumDetailsBatchAsync(
@@ -26,4 +30,6 @@ public interface IAppleMusicClient
     Task<(StaticArtworkLookupStatus Status, IReadOnlyList<AppleCreditSection> Sections)> LookupSongCreditsAsync(string songId, CancellationToken ct);
 
     Task<AppleArtistDetailsResult> LookupArtistDetailsAsync(string artist, CancellationToken ct);
+
+    Task<AppleArtistDetailsResult> LookupArtistDetailsByIdAsync(string artistId, CancellationToken ct);
 }

@@ -11,6 +11,7 @@
       - DATABASE_FILE_PATH=/app/data/cache.db
       - CACHE_FILE_PATH=/app/data/cache_database.json
       - METADATA_RESOLUTION_CACHE_FILE_PATH=./data/cache_metadata_resolution.json
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
     restart: always
     logging:
       driver: json-file
