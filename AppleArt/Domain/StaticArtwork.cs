@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 public record StaticArtwork(
     string Artist,
     string Album,
@@ -10,5 +12,6 @@ public record StaticArtwork(
     bool? IsExplicit = null,
     string? Description = null,
     string? Genre = null,
-    ArtworkColors? Colors = null
+    ArtworkColors? Colors = null,
+    IReadOnlyList<string>? Albums = null
 );

@@ -626,7 +626,8 @@ try
                         textColor1 = a.Colors?.TextColor1,
                         textColor2 = a.Colors?.TextColor2,
                         textColor3 = a.Colors?.TextColor3,
-                        textColor4 = a.Colors?.TextColor4
+                        textColor4 = a.Colors?.TextColor4,
+                        albums = a.Albums
                     }),
                     isCached
                 });
