@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AnimatedArtworks.Infrastructure;
@@ -9,7 +10,8 @@ namespace AnimatedArtworks.Application;
 public class StaticArtworkService(
     IAppleMusicClient appleMusicClient,
     StaticArtworkCache cache,
-    KeyedLocker locker)
+    KeyedLocker locker,
+    OverrideStore overrides)
 {
     public Task<(StaticArtworkLookupResult Result, bool IsCached)> SearchAsync(string artist, string album, CancellationToken ct) =>
         GetAsync(StaticArtworkCache.SearchKey(artist, album), () => appleMusicClient.SearchStaticArtworkAsync(artist, album, ct), ct);
@@ -18,7 +20,18 @@ public class StaticArtworkService(
         GetAsync(StaticArtworkCache.LookupKey(target), () => appleMusicClient.LookupStaticArtworkAsync(target, ct), ct);
 
     public Task<(StaticArtworkLookupResult Result, bool IsCached)> SearchArtistAsync(string artist, CancellationToken ct) =>
-        GetAsync(StaticArtworkCache.ArtistKey(artist), () => appleMusicClient.SearchArtistArtworkAsync(artist, ct), ct);
+        GetAsync(StaticArtworkCache.ArtistKey(artist), () => overrides.TryGetPin(artist, out string artistId)
+            ? LookupPinnedArtistAsync(artist, artistId, ct)
+            : appleMusicClient.SearchArtistArtworkAsync(artist, ct), ct);
+
+    // A pin says this name is that Apple artist, so the result carries the requested name for clients that match on it.
+    private async Task<StaticArtworkLookupResult> LookupPinnedArtistAsync(string artist, string artistId, CancellationToken ct)
+    {
+        StaticArtworkLookupResult result = await appleMusicClient.LookupArtistArtworkAsync([artistId], ct);
+        return result.Status == StaticArtworkLookupStatus.Found
+            ? new(StaticArtworkLookupStatus.Found, result.Artworks!.Select(a => a with { Artist = artist.Trim() }).ToList())
+            : result;
+    }
 
     private async Task<(StaticArtworkLookupResult Result, bool IsCached)> GetAsync(
         string key, Func<Task<StaticArtworkLookupResult>> fetch, CancellationToken ct)

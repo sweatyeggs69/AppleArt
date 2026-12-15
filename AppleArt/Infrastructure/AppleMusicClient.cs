@@ -655,6 +655,29 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             return new(StaticArtworkLookupStatus.NoMatch);
         }
 
+        return await LookupArtistArtworkAsync(artistIds, ct);
+    }
+
+    public async Task<StaticArtworkLookupResult> SearchArtistCandidatesAsync(string term, CancellationToken ct)
+    {
+        string searchUrl = $"https://amp-api.music.apple.com/v1/catalog/us/search?term={Uri.EscapeDataString(term)}&types=artists&limit=10&platform=web";
+        var (searchStatus, searchJson) = await GetCatalogJsonAsync(searchUrl, ct);
+        if (searchStatus != StaticArtworkLookupStatus.Found)
+        {
+            return new(searchStatus);
+        }
+
+        List<string> artistIds = (searchJson?["results"]?["artists"]?["data"]?.AsArray() ?? [])
+            .Select(item => item?["id"]?.ToString())
+            .OfType<string>()
+            .Where(id => id.Length > 0 && id.All(char.IsAsciiDigit))
+            .Distinct()
+            .ToList();
+        return artistIds.Count == 0 ? new(StaticArtworkLookupStatus.NoMatch) : await LookupArtistArtworkAsync(artistIds, ct);
+    }
+
+    public async Task<StaticArtworkLookupResult> LookupArtistArtworkAsync(IReadOnlyList<string> artistIds, CancellationToken ct)
+    {
         string apiUrl = $"https://amp-api.music.apple.com/v1/catalog/us/artists?ids={string.Join(',', artistIds)}&platform=web&extend=editorialArtwork,artistBio&include=albums";
         var (status, json) = await GetCatalogJsonAsync(apiUrl, ct);
         if (status != StaticArtworkLookupStatus.Found)
@@ -746,6 +769,11 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             return new(StaticArtworkLookupStatus.NoMatch);
         }
 
+        return await LookupArtistDetailsByIdAsync(artistId, ct);
+    }
+
+    public async Task<AppleArtistDetailsResult> LookupArtistDetailsByIdAsync(string artistId, CancellationToken ct)
+    {
         string apiUrl = $"https://amp-api.music.apple.com/v1/catalog/us/artists/{artistId}?views=top-songs,similar-artists&platform=web";
         var (status, json) = await GetCatalogJsonAsync(apiUrl, ct);
         if (status != StaticArtworkLookupStatus.Found)

@@ -84,6 +84,15 @@ public sealed class SqliteDatabase
                 last_fetched INTEGER NOT NULL
             ) WITHOUT ROWID;
 
+            CREATE TABLE IF NOT EXISTS admin_overrides (
+                kind       TEXT    NOT NULL,
+                key        TEXT    NOT NULL,
+                value      TEXT,
+                label      TEXT,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (kind, key)
+            ) WITHOUT ROWID;
+
             CREATE TABLE IF NOT EXISTS legacy_imports (
                 name        TEXT    NOT NULL PRIMARY KEY,
                 source_file TEXT    NOT NULL,
