@@ -655,7 +655,7 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             return new(StaticArtworkLookupStatus.NoMatch);
         }
 
-        string apiUrl = $"https://amp-api.music.apple.com/v1/catalog/us/artists?ids={string.Join(',', artistIds)}&platform=web&extend=editorialArtwork,artistBio";
+        string apiUrl = $"https://amp-api.music.apple.com/v1/catalog/us/artists?ids={string.Join(',', artistIds)}&platform=web&extend=editorialArtwork,artistBio&include=albums";
         var (status, json) = await GetCatalogJsonAsync(apiUrl, ct);
         if (status != StaticArtworkLookupStatus.Found)
         {
@@ -694,13 +694,23 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
                 BuildLogoUrl(attrs?["editorialArtwork"]?["musicContentColorLogoTrimmed"]),
                 Description: PlainText(attrs?["artistBio"]?.ToString()) ?? EditorialNotes(attrs),
                 Genre: attrs?["genreNames"]?.AsArray().Select(g => g?.ToString()).FirstOrDefault(g => !string.IsNullOrWhiteSpace(g) && g != "Music"),
-                Colors: colors));
+                Colors: colors,
+                Albums: AlbumNames(item?["relationships"]?["albums"]?["data"])));
         }
 
         return artworks.Count > 0
             ? new(StaticArtworkLookupStatus.Found, artworks)
             : new(StaticArtworkLookupStatus.NoMatch);
     }
+
+    // Same-name artists are told apart by the releases they share with the user's library.
+    private static List<string> AlbumNames(JsonNode? albums) =>
+        (albums?.AsArray() ?? [])
+            .Select(album => album?["attributes"]?["name"]?.ToString())
+            .OfType<string>()
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct()
+            .ToList();
 
     public async Task<AppleArtistDetailsResult> LookupArtistDetailsAsync(string artist, CancellationToken ct)
     {
