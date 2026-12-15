@@ -5,9 +5,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.RateLimiting;
-using System.Collections.Generic;
-using System.Diagnostics;
-using AnimatedArtworks.Admin;
 using AnimatedArtworks.Application;
 using AnimatedArtworks.Infrastructure;
 using Microsoft.AspNetCore.Builder;
@@ -55,9 +52,6 @@ try
     builder.Services.AddHostedService<CacheInitializationHostedService>();
 
     builder.Services.AddSingleton<SystemStatusService>();
-    builder.Services.AddSingleton<OverrideStore>();
-    builder.Services.AddSingleton<AdminMetrics>();
-    builder.Services.AddSingleton(new AdminAuth(builder.Configuration["ADMIN_PASSWORD"]));
     
     builder.Services.AddSingleton<KeyedLocker>();
 
@@ -123,15 +117,6 @@ try
                 AutoReplenishment = true
             });
         });
-
-        options.AddPolicy("AdminLogin", httpContext =>
-            RateLimitPartition.GetFixedWindowLimiter("admin-login|" + ClientIdentity.Resolve(httpContext), _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 5,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
     });
 
     const int MaxQueryLength = 200;
@@ -139,23 +124,6 @@ try
     var app = builder.Build();
 
     app.UseCors("AllowAll");
-
-    AdminAuth adminAuth = app.Services.GetRequiredService<AdminAuth>();
-    app.Use(async (context, next) =>
-    {
-        if (context.Request.Path.StartsWithSegments("/admin"))
-        {
-            if (!adminAuth.IsEnabled)
-            {
-                context.Response.StatusCode = StatusCodes.Status404NotFound;
-                return;
-            }
-            context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
-            context.Response.Headers.CacheControl = "no-store";
-        }
-
-        await next();
-    });
 
     app.UseDefaultFiles();
     app.UseStaticFiles();
@@ -193,27 +161,6 @@ try
             await next();
         });
     }
-
-    AdminMetrics adminMetrics = app.Services.GetRequiredService<AdminMetrics>();
-    app.Use(async (context, next) =>
-    {
-        if (!context.Request.Path.StartsWithSegments("/api"))
-        {
-            await next();
-            return;
-        }
-
-        long started = Stopwatch.GetTimestamp();
-        try
-        {
-            await next();
-        }
-        finally
-        {
-            adminMetrics.RecordRequest(context.Request.Path.Value ?? "", context.Request.QueryString.Value ?? "",
-                context.Response.StatusCode, Stopwatch.GetElapsedTime(started), context.Response.Headers["X-AppleArt-Cache"].ToString());
-        }
-    });
 
     app.Use(async (context, next) =>
     {
@@ -275,7 +222,6 @@ try
         [FromServices] ArtworkService service,
         [FromServices] ILogger<Program> logger,
         [FromServices] ArtworkCache cacheService,
-        [FromServices] OverrideStore overrides,
         HttpContext context,
         HttpResponse response,
         CancellationToken ct) =>
@@ -295,11 +241,9 @@ try
 
         if (entry != null)
         {
-            SetCacheState(response, isCached ? AppleCacheState.Hit : AppleCacheState.Miss);
             cacheService.IncrementSearchCount(entry);
 
-            if (((entry.M3u8Url != null && entry.M3u8Url != "NONE") || (entry.M3u8UrlTall != null && entry.M3u8UrlTall != "NONE")) &&
-                !overrides.IsArtworkBlocked(OverrideStore.ParseAlbumId(entry.AppleMusicUrl)))
+            if ((entry.M3u8Url != null && entry.M3u8Url != "NONE") || (entry.M3u8UrlTall != null && entry.M3u8UrlTall != "NONE"))
             {
                 return Results.Ok(new { 
                     url = entry.M3u8Url == "NONE" ? null : entry.M3u8Url, 
@@ -324,7 +268,6 @@ try
         [FromServices] ArtworkService service,
         [FromServices] ILogger<Program> logger,
         [FromServices] ArtworkCache cacheService,
-        [FromServices] OverrideStore overrides,
         HttpContext context,
         HttpResponse response,
         CancellationToken ct) =>
@@ -341,11 +284,9 @@ try
 
         if (entry != null)
         {
-            SetCacheState(response, isCached ? AppleCacheState.Hit : AppleCacheState.Miss);
             cacheService.IncrementSearchCount(entry);
             
-            if (((entry.M3u8Url != null && entry.M3u8Url != "NONE") || (entry.M3u8UrlTall != null && entry.M3u8UrlTall != "NONE")) &&
-                !overrides.IsArtworkBlocked(OverrideStore.ParseAlbumId(entry.AppleMusicUrl)))
+            if ((entry.M3u8Url != null && entry.M3u8Url != "NONE") || (entry.M3u8UrlTall != null && entry.M3u8UrlTall != "NONE"))
             {
                 return Results.Ok(new { 
                     url = entry.M3u8Url == "NONE" ? null : entry.M3u8Url, 
@@ -369,7 +310,6 @@ try
         [FromQuery] string? artist,
         [FromQuery] string? album,
         [FromServices] StaticArtworkService service,
-        [FromServices] OverrideStore overrides,
         [FromServices] ILogger<Program> logger,
         HttpContext context,
         HttpResponse response,
@@ -383,13 +323,12 @@ try
             return Results.BadRequest("Artist and Album must be 200 characters or fewer.");
 
         var (result, isCached) = await service.SearchAsync(artist, album, ct);
-        return StaticArtworkResponse(result, isCached, response, overrides);
+        return StaticArtworkResponse(result, isCached, response);
     }).RequireRateLimiting("ApiRateLimit");
 
     app.MapGet("/api/v1/artwork/static/url", async (
         [FromQuery] string? url,
         [FromServices] StaticArtworkService service,
-        [FromServices] OverrideStore overrides,
         [FromServices] ILogger<Program> logger,
         HttpContext context,
         HttpResponse response,
@@ -402,13 +341,12 @@ try
             return Results.BadRequest("A valid Apple Music album URL must be provided.");
 
         var (result, isCached) = await service.LookupAsync(target, ct);
-        return StaticArtworkResponse(result, isCached, response, overrides);
+        return StaticArtworkResponse(result, isCached, response);
     }).RequireRateLimiting("ApiRateLimit");
 
     app.MapGet("/api/v1/artwork/artist/search", async (
         [FromQuery] string? artist,
         [FromServices] StaticArtworkService service,
-        [FromServices] OverrideStore overrides,
         [FromServices] ILogger<Program> logger,
         HttpContext context,
         HttpResponse response,
@@ -422,7 +360,7 @@ try
             return Results.BadRequest("Artist must be 200 characters or fewer.");
 
         var (result, isCached) = await service.SearchArtistAsync(artist, ct);
-        return StaticArtworkResponse(result, isCached, response, overrides);
+        return StaticArtworkResponse(result, isCached, response);
     }).RequireRateLimiting("ApiRateLimit");
 
     app.MapGet("/api/v1/album/details", async (
@@ -646,12 +584,10 @@ try
         }
     }).RequireRateLimiting("ApiRateLimit");
 
-    app.MapGet("/api/v1/artwork/history", (HttpResponse response, [FromServices] ArtworkCache cache, [FromServices] OverrideStore overrides) =>
+    app.MapGet("/api/v1/artwork/history", (HttpResponse response, [FromServices] ArtworkCache cache) =>
     {
         response.Headers.CacheControl = "public, max-age=86400";
-        var recent = cache.GetRecentSearches(18)
-            .Where(x => !overrides.IsArtworkBlocked(OverrideStore.ParseAlbumId(x.AppleMusicUrl)))
-            .Select(x => new 
+        var recent = cache.GetRecentSearches(18).Select(x => new 
         {
             artist = x.Artist,
             album = x.Album,
@@ -663,32 +599,17 @@ try
         return Results.Ok(recent);
     }).RequireRateLimiting("ApiRateLimit");
 
-    app.MapAdmin();
-
     app.Run();
 
-    static IResult StaticArtworkResponse(StaticArtworkLookupResult result, bool isCached, HttpResponse response, OverrideStore overrides)
+    static IResult StaticArtworkResponse(StaticArtworkLookupResult result, bool isCached, HttpResponse response)
     {
-        List<StaticArtwork> artworks = (result.Artworks ?? [])
-            .Where(a => !overrides.IsArtworkBlocked(OverrideStore.ParseAlbumId(a.AppleMusicUrl)))
-            .Select(a => a.LogoUrl != null && overrides.IsLogoHidden(OverrideStore.ParseArtistId(a.AppleMusicUrl)) ? a with { LogoUrl = null } : a)
-            .ToList();
-        if (result.Status == StaticArtworkLookupStatus.Found && artworks.Count == 0)
-        {
-            result = new StaticArtworkLookupResult(StaticArtworkLookupStatus.NoMatch);
-        }
-        if (result.Status is StaticArtworkLookupStatus.Found or StaticArtworkLookupStatus.NoMatch)
-        {
-            SetCacheState(response, isCached ? AppleCacheState.Hit : AppleCacheState.Miss);
-        }
-
         switch (result.Status)
         {
             case StaticArtworkLookupStatus.Found:
                 response.Headers.CacheControl = "public, max-age=86400";
                 return Results.Ok(new
                 {
-                    results = artworks.Select(a => new
+                    results = result.Artworks!.Select(a => new
                     {
                         artist = a.Artist,
                         album = a.Album,
