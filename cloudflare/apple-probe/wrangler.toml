@@ -9,7 +9,7 @@ crons = ["*/15 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "appleart-apple-probe"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "71bb8301-23e9-4ce7-aac2-d33026173ac5"
 
 [observability]
 enabled = true
