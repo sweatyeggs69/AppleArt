@@ -1,0 +1,15 @@
+name = "appleart-apple-probe"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Probe Apple from Cloudflare every 15 minutes and keep the results.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "appleart-apple-probe"
+database_id = "REPLACE_WITH_D1_ID"
+
+[observability]
+enabled = true
