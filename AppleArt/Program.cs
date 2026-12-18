@@ -81,6 +81,7 @@ try
     builder.Services.AddSingleton<AlbumDetailsService>();
     builder.Services.AddSingleton<SongCreditsService>();
     builder.Services.AddSingleton<ArtistDetailsService>();
+    builder.Services.AddSingleton<BookSearchService>();
 
     builder.Services.AddCors(options =>
     {
@@ -576,6 +577,48 @@ try
             case StaticArtworkLookupStatus.NoMatch:
                 response.Headers.CacheControl = "public, max-age=3600";
                 return Results.NotFound(new { message = "Artist not found." });
+            case StaticArtworkLookupStatus.RateLimited:
+                return Throttled(response);
+            default:
+                response.Headers.CacheControl = "no-store";
+                return Results.Problem("Apple lookup failed.", statusCode: StatusCodes.Status502BadGateway);
+        }
+    }).RequireRateLimiting("ApiRateLimit");
+
+    app.MapGet("/api/v1/book/search", async (
+        [FromQuery] string? title,
+        [FromQuery] string? author,
+        [FromServices] BookSearchService service,
+        [FromServices] ILogger<Program> logger,
+        HttpResponse response,
+        CancellationToken ct) =>
+    {
+        logger.LogDebug("Incoming Request: Book Search -> Title: {Title}, Author: {Author}", title, author);
+
+        if (string.IsNullOrWhiteSpace(title))
+            return Results.BadRequest("Title must be provided.");
+        if (title.Length > MaxQueryLength || author?.Length > MaxQueryLength)
+            return Results.BadRequest("Title and Author must be 200 characters or fewer.");
+
+        var (result, cacheState) = await service.SearchAsync(title, string.IsNullOrWhiteSpace(author) ? null : author, ct);
+        SetCacheState(response, cacheState);
+        switch (result.Status)
+        {
+            // No match is 200 with an empty list: the Worker's 404 already means the route is missing.
+            case StaticArtworkLookupStatus.Found:
+            case StaticArtworkLookupStatus.NoMatch:
+                response.Headers.CacheControl = result.Status == StaticArtworkLookupStatus.Found ? "public, max-age=86400" : "public, max-age=3600";
+                return Results.Ok(new
+                {
+                    results = (result.Books ?? []).Select(book => new
+                    {
+                        title = book.Title,
+                        author = book.Author,
+                        url = book.Url,
+                        appleBooksUrl = book.AppleBooksUrl,
+                        releaseDate = book.ReleaseDate
+                    })
+                });
             case StaticArtworkLookupStatus.RateLimited:
                 return Throttled(response);
             default:

@@ -783,6 +783,98 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
         return new(StaticArtworkLookupStatus.Found, new AppleArtistDetails(artistId, artistName, topSongs, similar));
     }
 
+    // Ebooks come from Apple's documented iTunes Search API: the Music catalog has no books.
+    // Its 429s are separate from the Music catalog's, so they pause only book searches.
+    private const int MaxBooks = 10;
+    private static readonly TimeSpan BookSearchBackoff = TimeSpan.FromMinutes(1);
+    private static DateTime _bookSearchBackoffUntil = DateTime.MinValue;
+
+    [GeneratedRegex(@"/\d+x\d+bb\.(jpg|png)$", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
+    private static partial Regex ArtworkSizeRegex();
+
+    public async Task<AppleBookSearchResult> SearchBooksAsync(string title, string? author, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(author))
+        {
+            AppleBookSearchResult withAuthor = await SearchBooksOnceAsync($"{title} {author}", ct);
+            // Authors are often written differently ("J.R.R." vs "J. R. R."), which can hide the book; retry on the title alone.
+            if (withAuthor.Status != StaticArtworkLookupStatus.NoMatch)
+            {
+                return withAuthor;
+            }
+        }
+
+        return await SearchBooksOnceAsync(title, ct);
+    }
+
+    private async Task<AppleBookSearchResult> SearchBooksOnceAsync(string term, CancellationToken ct)
+    {
+        if (DateTime.UtcNow < _bookSearchBackoffUntil)
+        {
+            return new(StaticArtworkLookupStatus.RateLimited);
+        }
+
+        if (!lookupLimiter.TryAcquireForCurrentRequest())
+        {
+            return new(StaticArtworkLookupStatus.RateLimited);
+        }
+
+        string url = $"https://itunes.apple.com/search?term={Uri.EscapeDataString(term)}&media=ebook&entity=ebook&country=us&limit=25";
+        JsonNode? json;
+        await _appleMusicSemaphore.WaitAsync(ct);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Accept.ParseAdd("application/json");
+            using HttpResponseMessage response = await httpClient.SendAsync(request, ct);
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                Log.Warning("Rate Limit hit while calling the iTunes Search API");
+                _bookSearchBackoffUntil = DateTime.UtcNow + BookSearchBackoff;
+                return new(StaticArtworkLookupStatus.RateLimited);
+            }
+
+            response.EnsureSuccessStatusCode();
+            json = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException ||
+                                   (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            Log.Error("Book search failed: {Message}", ex.Message);
+            return new(StaticArtworkLookupStatus.Error);
+        }
+        finally
+        {
+            _appleMusicSemaphore.Release();
+        }
+
+        var books = new List<AppleBook>();
+        foreach (JsonNode? item in json?["results"]?.AsArray() ?? [])
+        {
+            string? bookTitle = item?["trackName"]?.GetValue<string>();
+            string? bookAuthor = item?["artistName"]?.GetValue<string>();
+            string? artwork = item?["artworkUrl100"]?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(bookTitle) || string.IsNullOrWhiteSpace(bookAuthor) ||
+                string.IsNullOrWhiteSpace(artwork) || !ArtworkSizeRegex().IsMatch(artwork))
+            {
+                continue;
+            }
+
+            // A square size such as 1200x1200bb is a bounding box: ebook covers keep their portrait shape inside it.
+            string fullSize = ArtworkSizeRegex().Replace(artwork, "/1200x1200bb.$1");
+            string? releaseDate = item?["releaseDate"]?.GetValue<string>();
+            books.Add(new AppleBook(bookTitle, bookAuthor, fullSize, item?["trackViewUrl"]?.GetValue<string>(),
+                releaseDate is { Length: >= 10 } ? releaseDate[..10] : null));
+            if (books.Count == MaxBooks)
+            {
+                break;
+            }
+        }
+
+        return books.Count > 0 ? new(StaticArtworkLookupStatus.Found, books) : new(StaticArtworkLookupStatus.NoMatch);
+    }
+
     private static bool IsAlbumCoverFallback(string path) =>
         path.StartsWith("/image/thumb/Music", StringComparison.OrdinalIgnoreCase) &&
         !path.Contains("/pr_source.", StringComparison.OrdinalIgnoreCase);
