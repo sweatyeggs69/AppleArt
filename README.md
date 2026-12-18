@@ -71,9 +71,9 @@ The Apple Music artist that best matches the name (exact name first): `id`, `nam
 
 **Search Books**
 
-```GET /api/v1/book/search?title=The+Return+of+the+King&author=J.R.R.+Tolkien```
+```GET /api/v1/book/search?title=The+Return+of+the+King&author=J.R.R.+Tolkien&shape=square```
 
-Up to 10 Apple Books ebooks for the title and author (`author` is optional), in Apple's order: `results`, each with `title`, `author`, `url` (the cover at up to 1200x1200, keeping its portrait shape), `appleBooksUrl` and `releaseDate`. No match is `200` with an empty `results`, not `404`. Uses Apple's iTunes Search API, since the Music catalog has no books; when a search with the author finds nothing, it retries on the title alone. Saved in the SQLite cache and rechecked after 30 days (no-matches after 7); each search counts against the Apple lookup limits, and a 429 from the iTunes Search API pauses book searches for a minute.
+Up to 10 Apple Books titles for the title and author (`author` is optional), in Apple's order: `results`, each with `title`, `author`, `url` (the cover in the requested shape at up to 1200x1200), `squareUrl` (a 1200x1200 square cover), `appleBooksUrl` and `releaseDate`. No match is `200` with an empty `results`, not `404`. `shape` is `tall` (default: ebook editions, portrait covers) or `square` (audiobook editions, whose covers are square; when a search finds no audiobook, it uses the ebooks with each cover fitted into a square). Uses Apple's iTunes Search API, since the Music catalog has no books; when a search with the author finds nothing, it retries on the title alone. Saved in the SQLite cache and rechecked after 30 days (no-matches after 7); each search counts against the Apple lookup limits, and a 429 from the iTunes Search API pauses book searches for a minute.
 
 **Get Global History**
 

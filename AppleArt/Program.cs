@@ -588,6 +588,7 @@ try
     app.MapGet("/api/v1/book/search", async (
         [FromQuery] string? title,
         [FromQuery] string? author,
+        [FromQuery] string? shape,
         [FromServices] BookSearchService service,
         [FromServices] ILogger<Program> logger,
         HttpResponse response,
@@ -599,8 +600,11 @@ try
             return Results.BadRequest("Title must be provided.");
         if (title.Length > MaxQueryLength || author?.Length > MaxQueryLength)
             return Results.BadRequest("Title and Author must be 200 characters or fewer.");
+        if (shape is not (null or "" or "tall" or "square"))
+            return Results.BadRequest("Shape must be tall or square.");
+        bool square = shape == "square";
 
-        var (result, cacheState) = await service.SearchAsync(title, string.IsNullOrWhiteSpace(author) ? null : author, ct);
+        var (result, cacheState) = await service.SearchAsync(title, string.IsNullOrWhiteSpace(author) ? null : author, square, ct);
         SetCacheState(response, cacheState);
         switch (result.Status)
         {
@@ -615,6 +619,7 @@ try
                         title = book.Title,
                         author = book.Author,
                         url = book.Url,
+                        squareUrl = square ? book.Url : BookSearchService.SquareUrl(book.Url),
                         appleBooksUrl = book.AppleBooksUrl,
                         releaseDate = book.ReleaseDate
                     })
