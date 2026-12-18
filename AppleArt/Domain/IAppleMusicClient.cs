@@ -26,4 +26,6 @@ public interface IAppleMusicClient
     Task<(StaticArtworkLookupStatus Status, IReadOnlyList<AppleCreditSection> Sections)> LookupSongCreditsAsync(string songId, CancellationToken ct);
 
     Task<AppleArtistDetailsResult> LookupArtistDetailsAsync(string artist, CancellationToken ct);
+
+    Task<AppleBookSearchResult> SearchBooksAsync(string title, string? author, CancellationToken ct);
 }

@@ -69,6 +69,12 @@ The credits the Apple Music web player shows for the closest matching song: `sec
 
 The Apple Music artist that best matches the name (exact name first): `id`, `name`, `topSongs` (`title`, `album`, most popular first) and `similarArtists` (names). Two Apple lookups per request (search, artist with its top songs and similar artists views). Saved in the SQLite cache by name and rechecked after 7 days (no-matches after a day).
 
+**Search Books**
+
+```GET /api/v1/book/search?title=The+Return+of+the+King&author=J.R.R.+Tolkien```
+
+Up to 10 Apple Books ebooks for the title and author (`author` is optional), in Apple's order: `results`, each with `title`, `author`, `url` (the cover at up to 1200x1200, keeping its portrait shape), `appleBooksUrl` and `releaseDate`. No match is `200` with an empty `results`, not `404`. Uses Apple's iTunes Search API, since the Music catalog has no books; when a search with the author finds nothing, it retries on the title alone. Saved in the SQLite cache and rechecked after 30 days (no-matches after 7); each search counts against the Apple lookup limits, and a 429 from the iTunes Search API pauses book searches for a minute.
+
 **Get Global History**
 
 ```GET /api/v1/artwork/history```
