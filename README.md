@@ -73,7 +73,7 @@ The Apple Music artist that best matches the name (exact name first): `id`, `nam
 
 ```GET /api/v1/book/search?title=The+Return+of+the+King&author=J.R.R.+Tolkien```
 
-Up to 10 Apple Books ebooks for the title and author (`author` is optional), in Apple's order: `results`, each with `title`, `author`, `url` (the cover at up to 1200x1200, keeping its portrait shape), `appleBooksUrl` and `releaseDate`. No match is `200` with an empty `results`, not `404`. Uses Apple's iTunes Search API, since the Music catalog has no books; when a search with the author finds nothing, it retries on the title alone. Saved in the SQLite cache and rechecked after 30 days (no-matches after 7); each search counts against the Apple lookup limits, and a 429 from the iTunes Search API pauses book searches for a minute.
+Up to 10 Apple Books ebooks for the title and author (`author` is optional), in Apple's order: `results`, each with `title`, `author`, `url` (the cover at up to 1200x1200, keeping its portrait shape), `squareUrl` (the whole cover fitted into a 1200x1200 square), `appleBooksUrl` and `releaseDate`. No match is `200` with an empty `results`, not `404`. Uses Apple's iTunes Search API, since the Music catalog has no books; when a search with the author finds nothing, it retries on the title alone. Saved in the SQLite cache and rechecked after 30 days (no-matches after 7); each search counts against the Apple lookup limits, and a 429 from the iTunes Search API pauses book searches for a minute.
 
 **Get Global History**
 

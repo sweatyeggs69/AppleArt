@@ -615,6 +615,8 @@ try
                         title = book.Title,
                         author = book.Author,
                         url = book.Url,
+                        // bf fits the whole cover into a 1200x1200 square with filled sides; cc and other crops cut off the title.
+                        squareUrl = book.Url.Replace("/1200x1200bb.", "/1200x1200bf."),
                         appleBooksUrl = book.AppleBooksUrl,
                         releaseDate = book.ReleaseDate
                     })
