@@ -32,14 +32,16 @@ public partial class BookSearchService(IAppleMusicClient appleMusicClient, Cache
         return (new AppleBookSearchResult(status, books), state);
     }
 
-    // bb never upscales: 3000x3000bb gives the original (often 1600x2400 for ebooks, 2400-3000 square for audiobooks),
-    // and larger boxes are refused. bf always fills its box, so it stays at 2000, below a typical ebook original.
+    // Covers are capped at 1000px on the short side: squares at 1000x1000, tall covers 1000 wide (a 1000x1500 box).
+    // bb never upscales, so smaller originals come back at their own size; bf always fills its box.
     // Applied when responding, so results cached with older sizes are served at these sizes too.
-    public static string FullSizeUrl(string url) =>
-        BoxRegex().Replace(url, match => match.Groups[1].Value == "bf" ? "/2000x2000bf." : "/3000x3000bb.");
+    public static string FullSizeUrl(string url, bool square) =>
+        BoxRegex().Replace(url, match => match.Groups[1].Value.Equals("bf", StringComparison.OrdinalIgnoreCase)
+            ? "/1000x1000bf."
+            : square ? "/1000x1000bb." : "/1000x1500bb.");
 
     // bf fits the whole cover into a square with filled sides; cc and the other crops cut off the title.
-    public static string SquareUrl(string url) => BoxRegex().Replace(url, "/2000x2000bf.");
+    public static string SquareUrl(string url) => BoxRegex().Replace(url, "/1000x1000bf.");
 
     [GeneratedRegex(@"/\d+x\d+(bb|bf)\.", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex BoxRegex();
