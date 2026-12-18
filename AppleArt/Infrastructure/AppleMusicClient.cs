@@ -792,11 +792,11 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
     [GeneratedRegex(@"/\d+x\d+bb\.(jpg|png)$", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex ArtworkSizeRegex();
 
-    public async Task<AppleBookSearchResult> SearchBooksAsync(string title, string? author, CancellationToken ct)
+    public async Task<AppleBookSearchResult> SearchBooksAsync(string title, string? author, bool audiobooks, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(author))
         {
-            AppleBookSearchResult withAuthor = await SearchBooksOnceAsync($"{title} {author}", ct);
+            AppleBookSearchResult withAuthor = await SearchBooksOnceAsync($"{title} {author}", audiobooks, ct);
             // Authors are often written differently ("J.R.R." vs "J. R. R."), which can hide the book; retry on the title alone.
             if (withAuthor.Status != StaticArtworkLookupStatus.NoMatch)
             {
@@ -804,10 +804,11 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             }
         }
 
-        return await SearchBooksOnceAsync(title, ct);
+        return await SearchBooksOnceAsync(title, audiobooks, ct);
     }
 
-    private async Task<AppleBookSearchResult> SearchBooksOnceAsync(string term, CancellationToken ct)
+    // Ebook covers are portrait; audiobook covers are square. The two listings name their fields differently.
+    private async Task<AppleBookSearchResult> SearchBooksOnceAsync(string term, bool audiobooks, CancellationToken ct)
     {
         if (DateTime.UtcNow < _bookSearchBackoffUntil)
         {
@@ -819,7 +820,7 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             return new(StaticArtworkLookupStatus.RateLimited);
         }
 
-        string url = $"https://itunes.apple.com/search?term={Uri.EscapeDataString(term)}&media=ebook&entity=ebook&country=us&limit=25";
+        string url = $"https://itunes.apple.com/search?term={Uri.EscapeDataString(term)}&media={(audiobooks ? "audiobook" : "ebook")}&entity={(audiobooks ? "audiobook" : "ebook")}&country=us&limit=25";
         JsonNode? json;
         await _appleMusicSemaphore.WaitAsync(ct);
         try
@@ -852,7 +853,7 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
         var books = new List<AppleBook>();
         foreach (JsonNode? item in json?["results"]?.AsArray() ?? [])
         {
-            string? bookTitle = item?["trackName"]?.GetValue<string>();
+            string? bookTitle = item?[audiobooks ? "collectionName" : "trackName"]?.GetValue<string>();
             string? bookAuthor = item?["artistName"]?.GetValue<string>();
             string? artwork = item?["artworkUrl100"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(bookTitle) || string.IsNullOrWhiteSpace(bookAuthor) ||
@@ -862,9 +863,10 @@ public partial class AppleMusicClient(HttpClient httpClient, SystemStatusService
             }
 
             // A square size such as 1200x1200bb is a bounding box: ebook covers keep their portrait shape inside it.
+            // (Audiobook covers are square already.)
             string fullSize = ArtworkSizeRegex().Replace(artwork, "/1200x1200bb.$1");
             string? releaseDate = item?["releaseDate"]?.GetValue<string>();
-            books.Add(new AppleBook(bookTitle, bookAuthor, fullSize, item?["trackViewUrl"]?.GetValue<string>(),
+            books.Add(new AppleBook(bookTitle, bookAuthor, fullSize, item?[audiobooks ? "collectionViewUrl" : "trackViewUrl"]?.GetValue<string>(),
                 releaseDate is { Length: >= 10 } ? releaseDate[..10] : null));
             if (books.Count == MaxBooks)
             {

@@ -27,5 +27,5 @@ public interface IAppleMusicClient
 
     Task<AppleArtistDetailsResult> LookupArtistDetailsAsync(string artist, CancellationToken ct);
 
-    Task<AppleBookSearchResult> SearchBooksAsync(string title, string? author, CancellationToken ct);
+    Task<AppleBookSearchResult> SearchBooksAsync(string title, string? author, bool audiobooks, CancellationToken ct);
 }
