@@ -618,8 +618,8 @@ try
                     {
                         title = book.Title,
                         author = book.Author,
-                        url = book.Url,
-                        squareUrl = square ? book.Url : BookSearchService.SquareUrl(book.Url),
+                        url = BookSearchService.FullSizeUrl(book.Url),
+                        squareUrl = square ? BookSearchService.FullSizeUrl(book.Url) : BookSearchService.SquareUrl(book.Url),
                         appleBooksUrl = book.AppleBooksUrl,
                         releaseDate = book.ReleaseDate
                     })

@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace AnimatedArtworks.Application;
 
-public class BookSearchService(IAppleMusicClient appleMusicClient, CachedAppleLookup lookup)
+public partial class BookSearchService(IAppleMusicClient appleMusicClient, CachedAppleLookup lookup)
 {
     private static readonly AppleCacheTtl Ttl = new(TimeSpan.FromDays(30), TimeSpan.FromDays(7));
 
@@ -31,6 +32,15 @@ public class BookSearchService(IAppleMusicClient appleMusicClient, CachedAppleLo
         return (new AppleBookSearchResult(status, books), state);
     }
 
-    // bf fits the whole cover into a 1200x1200 square with filled sides; cc and the other crops cut off the title.
-    public static string SquareUrl(string url) => url.Replace("/1200x1200bb.", "/1200x1200bf.");
+    // bb never upscales: 3000x3000bb gives the original (often 1600x2400 for ebooks, 2400-3000 square for audiobooks),
+    // and larger boxes are refused. bf always fills its box, so it stays at 2000, below a typical ebook original.
+    // Applied when responding, so results cached with older sizes are served at these sizes too.
+    public static string FullSizeUrl(string url) =>
+        BoxRegex().Replace(url, match => match.Groups[1].Value == "bf" ? "/2000x2000bf." : "/3000x3000bb.");
+
+    // bf fits the whole cover into a square with filled sides; cc and the other crops cut off the title.
+    public static string SquareUrl(string url) => BoxRegex().Replace(url, "/2000x2000bf.");
+
+    [GeneratedRegex(@"/\d+x\d+(bb|bf)\.", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
+    private static partial Regex BoxRegex();
 }
